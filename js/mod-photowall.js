@@ -66,16 +66,18 @@
     if (!visible) return;
     const mine = MN.me(); const esc = MN.esc; const today = dayKey(Date.now());
     const ds = days(); if (!day || (!ds.includes(day) && day !== today)) day = today;
-    const list = photos.filter((p) => p.day === day).sort((a, b) => likes(b) - likes(a) || b.ts - a.ts);
+    // Las más recientes arriba; la corona va a la que más likes tenga, esté donde esté
+    const list = photos.filter((p) => p.day === day).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const mineToday = mine ? photos.filter((p) => p.by === mine.id && p.day === today).length : 0;
     const win = day !== today ? winnersOf(list).map((p) => p.id) : [];
+    const lead = day === today ? winnersOf(list).map((p) => p.id) : [];
     const canUpload = mine && MN.started() && !MN.ended() && mineToday < maxPerDay();
     el.innerHTML = `
       ${mine ? `<div class="card pw-up">${canUpload ? `<label class="btn primary">📸 Subir una foto<input type="file" accept="image/*" id="pw-file" hidden></label>
         <p class="hint center">Te quedan ${maxPerDay() - mineToday} hoy · premio a la foto del día: <b>${prize()} fichas</b></p>` : `<p class="hint center">${!MN.started() ? 'Las fotos se abren cuando empiece la partida.' : MN.ended() ? 'La partida ha terminado.' : `Ya has subido ${maxPerDay()} fotos hoy.`}</p>`}</div>` : ''}
       <div class="pw-days">${[today, ...ds.filter((d) => d !== today)].map((d) => `<button type="button" class="${d === day ? 'on' : ''}" data-pwday="${d}">${d === today ? 'Hoy' : esc(fmtDay(d))}</button>`).join('')}</div>
-      <div class="pw-list">${list.map((p, i) => `<div class="pw-item ${win.includes(p.id) ? 'win' : ''}">
-        ${win.includes(p.id) ? '<div class="pw-crown">🏆 Foto del día</div>' : i === 0 && likes(p) && day === today ? '<div class="pw-crown lead">👑 Va ganando</div>' : ''}
+      <div class="pw-list">${list.map((p) => `<div class="pw-item ${win.includes(p.id) ? 'win' : ''}">
+        ${win.includes(p.id) ? '<div class="pw-crown">🏆 Foto del día</div>' : lead.includes(p.id) ? `<div class="pw-crown lead">👑 ${lead.length > 1 ? 'Empatada en cabeza' : 'Va ganando'}</div>` : ''}
         <img src="${p.ph}" alt="" loading="lazy">
         <div class="pw-meta"><span class="pw-who">${MN.who(p.by)}</span>
           <button type="button" class="pw-like ${mine && (p.likes || []).includes(mine.id) ? 'on' : ''}" data-pwlike="${esc(p.id)}" ${!mine || p.by === (mine || {}).id || day !== today ? 'disabled' : ''}>❤️ ${likes(p)}</button></div>
