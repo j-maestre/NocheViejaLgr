@@ -60,6 +60,7 @@
     happyMinutes: 60,
     lotteryPrice: 5,
     lotteryBankBonus: 20,    // la Banca añade esto al bote
+    stopwatchFee: 5,         // entrada al cronómetro global (fichas por cabeza; 0 = gratis)
     stopwatchPct: 5,         // cada uno pone el 5% del capital del más pobre de los apuntados
     stopwatchTarget: 10,     // segundos objetivo
     stopwatchSignupMinutes: 15,

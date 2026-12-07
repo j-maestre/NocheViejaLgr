@@ -60,17 +60,18 @@
     if (off) { el.innerHTML = ''; return; }
     const all = bets(); const isOpen = open();
     const opts = (sel) => MN.sortedPlayers(MN.balances()).map((p) => `<option value="${MN.esc(p.id)}" ${sel === p.id ? 'selected' : ''}>${MN.esc(p.emoji)} ${MN.esc(p.name)}</option>`).join('');
+    const broke = (MN.balances()[mine.id] || 0) < stake();
     const side = (k) => {
       const S = SIDES[k]; const b = myBet(mine.id, k);
       const pot = all.filter((x) => x.side === k).reduce((a, x) => a + (x.amount || 0), 0);
       return `<div class="porra-side"><div class="porra-q">${S.icon} <b>${S.label}</b> <span class="muted small">· bote ${pot}</span></div>
         ${b ? `<div>Tu apuesta: <b>${MN.who(b.on)}</b></div>`
-    : isOpen ? `<div class="row"><select class="porra-sel" data-side="${k}">${opts()}</select><button type="button" class="btn primary" data-porra="${k}">Apostar ${stake()}</button></div>`
+    : isOpen ? (broke ? '<div class="muted small">Sin fichas para apostar.</div>' : `<div class="row"><select class="porra-sel" data-side="${k}">${opts()}</select><button type="button" class="btn primary" data-porra="${k}">Apostar ${stake()} fichas</button></div>`)
       : '<div class="muted small">No apostaste.</div>'}</div>`;
     };
     el.innerHTML = `<div class="porra">
       <p class="hint">${isOpen ? `Apuesta <b>${stake()} fichas</b> a quién acabará primero y quién último. Cierra el <b>${MN.esc(MN.fmtDate(closeTs()))}</b>. Los que acierten se reparten el bote al cerrar la mesa… ¡y el premio puede cambiar la clasificación!` : 'Las apuestas están cerradas. Los premios se reparten al cerrar la mesa.'}</p>
-      ${side('win')}${side('lose')}</div>`;
+      ${side('win')}${side('lose')}${isOpen && broke && !(myBet(mine.id, 'win') && myBet(mine.id, 'lose')) ? MN.noChips(stake(), 'Apuesta de la porra') : ''}</div>`;
   }
 
   async function onClick(e) {
@@ -79,7 +80,7 @@
     if (!mine || !open()) return MN.toast('La porra está cerrada', 'bad');
     if (myBet(mine.id, side)) return MN.toast('Ya has apostado en esta porra', 'bad');
     const sel = b.closest('.porra-side').querySelector('.porra-sel'); const on = sel && sel.value; if (!on) return;
-    if ((MN.balances()[mine.id] || 0) < stake()) return MN.toast('No te llega para apostar', 'bad');
+    if ((MN.balances()[mine.id] || 0) < stake()) return MN.needChips(stake(), 'Apuesta de la porra');
     if (!await MN.modal(`<div class="modal-icon">${SIDES[side].icon}</div><p class="modal-text">¿${side === 'win' ? 'Campeón' : 'Farolillo rojo'}: ${MN.who(on)}?</p>
       <p class="hint center">Apuestas <b>${stake()}</b> fichas. No se puede cambiar.</p>`, 'Apostar')) return;
     const key = `${side}_${mine.id}`; const now = Date.now();

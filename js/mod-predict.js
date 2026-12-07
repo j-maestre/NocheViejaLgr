@@ -104,6 +104,7 @@
       if (!isOpen(p)) return MN.toast('Las apuestas de esta pregunta están cerradas', 'bad');
       if (betsOf(p.id).some((x) => x.player === mine.id)) return MN.toast('Ya has apostado en esta pregunta', 'bad');
       const side = b.dataset.side; const max = maxBet(mine.id);
+      if ((MN.balances()[mine.id] || 0) < 1) return MN.needChips(1, 'Apuesta mínima en «¿Qué pasará?»');
       const res = await MN.modal(`<div class="modal-icon">🔮</div><p class="modal-text">«${MN.esc(p.q)}»</p>
         <p class="center">Apuestas a que <b>${side === 'yes' ? 'SÍ' : 'NO'}</b> pasa</p>
         <input type="number" name="amount" min="1" max="${max}" value="${Math.min(5, max)}" inputmode="numeric">

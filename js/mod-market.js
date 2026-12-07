@@ -65,10 +65,13 @@
         <div class="market-icon">${it.icon}</div>
         <div class="market-body"><b>${it.name}</b> <span class="market-price">${p} fichas</span>
           <div class="muted small">${MN.esc(it.desc(s))}</div>
-          ${status[k] ? `<div class="small market-status">${status[k]}</div>` : ''}</div>
+          ${status[k] ? `<div class="small market-status">${status[k]}</div>` : ''}${MN.started() && !MN.ended() && bal < p ? `<div class="small market-short">🪙 Te ${p - bal === 1 ? 'falta 1 ficha' : `faltan ${p - bal} fichas`}</div>` : ''}</div>
         <button type="button" class="btn ${can ? 'primary' : 'ghost'}" data-buy="${k}" ${can ? '' : 'disabled'}>Comprar</button>
       </li>`;
     }).join('') + (!MN.started() ? '<p class="hint">El mercado abre cuando empiece la partida.</p>' : '');
+    // Si no te llega ni para lo más barato, el aviso con el botón del préstamo va arriba
+    const cheapest = Math.min(...Object.keys(ITEMS).map(price));
+    if (MN.started() && !MN.ended() && bal < cheapest) el.insertAdjacentHTML('afterbegin', `<li class="market-broke">${MN.noChips(cheapest, 'Lo más barato del mercado')}</li>`);
 
     // Opción en el formulario de retos
     const opt = MN.$('#c-forced-wrap');
@@ -89,7 +92,7 @@
         const b = e.target.closest('[data-buy]'); if (!b) return;
         const mine = MN.me(); if (!mine) return;
         const k = b.dataset.buy; const it = ITEMS[k]; const p = price(k);
-        if ((MN.balances()[mine.id] || 0) < p) return MN.toast('No te llega', 'bad');
+        if ((MN.balances()[mine.id] || 0) < p) return MN.needChips(p, `${it.icon} ${it.name}`);
         if (k === 'insurance' && activeInsurance(mine.id).length) return MN.toast('Ya tienes un seguro activo', 'bad');
         if (k === 'immunity' && MN.activeChallenges().some((c) => (c.from === mine.id || c.to === mine.id) && c.status !== 'pending')) {
           return MN.toast('Termina antes los duelos que tienes en juego', 'bad');

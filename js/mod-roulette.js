@@ -96,6 +96,7 @@
   function open() {
     const mine = MN.me(); if (!mine) return MN.toast('Siéntate primero a la mesa', 'bad');
     if (!MN.started() || MN.ended()) return MN.toast('La ruleta solo gira durante la partida', 'bad');
+    if (balance() < 1) return MN.needChips(1, 'Apuesta mínima en la ruleta');
     const box = MN.$('#roulette'); box.hidden = false; document.body.classList.add('no-scroll');
     bets = {};
     box.innerHTML = `<div class="rl-inner">
@@ -171,9 +172,11 @@
     render() {
       const el = MN.$('#roulette-card'); if (!el || !MN.S) return;
       const why = !MN.me() ? 'Siéntate a la mesa para jugar.' : !MN.started() ? 'Abre cuando empiece la partida.' : MN.ended() ? 'La mesa está cerrada.' : '';
-      el.classList.toggle('off', !!why);
-      el.querySelector('[data-roulette-open]').disabled = !!why;
-      MN.$('#rl-card-sub').textContent = why || 'Pleno, rojo o negro, docenas… Contra la Banca y sin límite de apuesta.';
+      const broke = !why && balance() < 1;
+      el.classList.toggle('off', !!why || broke);
+      el.querySelector('[data-roulette-open]').disabled = !!why || broke;
+      MN.$('#rl-card-sub').textContent = why || (broke ? 'No te quedan fichas para apostar.' : 'Pleno, rojo o negro, docenas… Contra la Banca y sin límite de apuesta. Apuesta mínima: 1 ficha.');
+      const nc = MN.$('#rl-nochips'); if (nc) nc.innerHTML = broke ? MN.noChips(1, 'Apuesta mínima en la ruleta') : '';
       // Últimas tiradas de todos y cómo le va a la Banca
       const spins = MN.S.txs.filter((t) => t.kind === 'roulette' && !t.voided);
       const bank = spins.reduce((a, t) => a + (t.bet || 0) - (t.won || 0), 0);

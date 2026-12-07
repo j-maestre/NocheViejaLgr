@@ -810,7 +810,7 @@
     else if (challengeBlock(mine.id, rival)) msg = challengeBlock(mine.id, rival);
     else {
       max = pairMax(mine.id, rival, bal);
-      if (max <= 0) msg = bal[mine.id] <= 0 ? 'Estás en bancarrota: pásate por la Banca 🏦' : `<b>${esc(player(rival).name)}</b> está en bancarrota.`;
+      if (max <= 0) msg = (bal[mine.id] || 0) < minBetN() ? noChips(minBetN(), 'Apuesta mínima para retar') : `<b>${esc(player(rival).name)}</b> está en bancarrota.`;
       else msg = `Máximo <b>${max}</b> fichas <span class="muted">(${currentPct()}% del capital del más pobre)</span><br><span class="muted">Tú: ${bal[mine.id]} · ${esc(player(rival).name)}: ${bal[rival]}</span>`;
     }
     // ALL IN: disponible si aún no lo has gastado
@@ -1240,6 +1240,56 @@
   // ============================================================
   //  RENDER: PERFIL
   // ============================================================
+  // 🪙 Sin fichas: se dice claro lo que cuesta y lo que tienes y, si estás en la ruina, botón para pedir préstamo
+  const minBetN = () => Number(S.settings.minBet) || 1;
+  const loanPending = (id) => (S.entries || []).some((x) => x.kind === 'loanreq' && x.player === id && x.status === 'pending');
+  const canAskLoan = (id) => id !== bankId() && !ended() && (balances()[id] || 0) < minBetN();
+  function noChips(need, label) {
+    const mine = me(); if (!mine) return '';
+    const bal = balances()[mine.id] || 0;
+    const loan = canAskLoan(mine.id)
+      ? (loanPending(mine.id) ? '<div class="small">⏳ Ya has pedido un préstamo: la Banca te contestará pronto.</div>' : '<button type="button" class="btn primary" data-loan-go>🙏 Pedir un préstamo a la Banca</button>')
+      : `<div class="small">Te ${need - bal === 1 ? 'falta 1 ficha' : `faltan ${need - bal} fichas`}.</div>`;
+    return `<div class="no-chips"><div>🪙 ${label}: <b>${need}</b> ${need === 1 ? 'ficha' : 'fichas'} · tienes <b>${bal}</b></div>${loan}</div>`;
+  }
+  // Para cuando pulsas algo que no puedes pagar
+  async function needChips(need, label) {
+    const mine = me(); if (!mine) return;
+    const bal = balances()[mine.id] || 0;
+    if (!canAskLoan(mine.id)) return toast(`🪙 ${label}: ${need} fichas y tienes ${bal}`, 'bad');
+    if (loanPending(mine.id)) return toast('⏳ No te llega. Ya has pedido un préstamo: espera a la Banca', 'bad');
+    if (await modal(`<div class="modal-icon">🪙</div><p class="modal-text">No te llega</p>
+      <p class="center">${label}: <b>${need}</b> ${need === 1 ? 'ficha' : 'fichas'} y tienes <b>${bal}</b>.</p>
+      <p class="hint center">Pídele un préstamo a la Banca para seguir jugando (todo préstamo tiene su castigo 😈).</p>`, '🙏 Pedir préstamo', 'Ahora no')) goLoan();
+  }
+  // Lleva al apartado del préstamo (en la portada) y lo hace destacar
+  function goLoan() {
+    go('ranking');
+    setTimeout(() => {
+      const c = $('#loanreq-card .loanreq'); if (!c) return;
+      c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
+    }, 80);
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-loan-go]')) { e.preventDefault(); goLoan(); } });
+  // 💸 Te has quedado sin fichas: un aviso (hasta que vuelvas a tener) con botón para pedir préstamo
+  const overlayOpen = () => !$('#modal').hidden || $$('.show, .sw-game, .ceremony, .wrapped, .welcome, .tutorial, .final-cd').some((el) => !el.hidden);
+  function checkBroke() {
+    const mine = me();
+    if (!S || !mine || !started() || ended() || mine.id === bankId() || document.body.classList.contains('tv-mode')) return;
+    const bal = balances()[mine.id] || 0; const key = 'mn_broke_' + mine.id;
+    let flag = null; try { flag = localStorage.getItem(key); } catch (e) { /* nada */ }
+    if (bal >= minBetN()) { if (flag) { try { localStorage.removeItem(key); } catch (e) { /* nada */ } } return; }
+    if (flag || document.visibilityState !== 'visible' || overlayOpen()) return;
+    try { localStorage.setItem(key, '1'); } catch (e) { /* nada */ }
+    const pend = loanPending(mine.id);
+    if (MN.fx) MN.fx.play('lose');
+    modal(`<div class="modal-icon">💸</div><p class="modal-text">${bal <= 0 ? '¡Te has quedado sin fichas!' : `Solo te ${bal === 1 ? 'queda 1 ficha' : `quedan ${bal} fichas`}`}</p>
+      <p class="center">${bal <= 0 ? 'No puedes apostar ni retar a nadie.' : `No llegas a la apuesta mínima (${minBetN()}).`}</p>
+      <p class="hint center">${pend ? 'Ya has pedido un préstamo: la Banca te contestará pronto.' : 'Pídele un préstamo a la Banca para seguir jugando (todo préstamo tiene su castigo 😈).'}</p>`,
+    pend ? 'Ver mi petición' : '🙏 Pedir préstamo', 'Ahora no').then((ok) => { if (ok) goLoan(); });
+  }
+
   // 🪙 Tus fichas junto a tu foto, siempre a la vista (al bajar se queda fija arriba a la derecha)
   let hud = { id: null, bal: null };
   function renderHud() {
@@ -1247,6 +1297,7 @@
     el.hidden = !mine;
     if (!mine) { hud = { id: null, bal: null }; return; }
     const v = balances()[mine.id] || 0; const n = $('#me-chips-n');
+    el.classList.toggle('broke', v < minBetN() && mine.id !== bankId());
     if (hud.id !== mine.id || hud.bal == null) n.textContent = v;
     else if (v !== hud.bal) {
       const d = v - hud.bal;
@@ -1523,6 +1574,7 @@
     $('#s-bountymin').value = s.bountyMinStreak;
     $('#s-mission').value = s.missionReward; $('#s-porra').value = s.porraStake; $('#s-lastround').value = s.lastRoundMinutes;
     $('#s-bingoball').value = s.bingoBallSeconds;
+    $('#s-swfee').value = s.stopwatchFee != null ? s.stopwatchFee : Store.DEFAULTS.stopwatchFee;
     $('#s-photoprize').value = s.photoPrize; $('#s-predpct').value = s.predMaxPct;
     $('#s-kingmin').value = s.kingMinutes; $('#s-kingevery').value = s.kingEveryMinutes; $('#s-kingtrib').value = s.kingTribute;
     $('#s-porraclose').value = s.porraCloseDate || '';
@@ -1629,6 +1681,7 @@
   // ============================================================
   function tick() {
     if (!S) return;
+    checkBroke();
     const pre = !started();
     const ms = (pre ? startTs() : endTs()) - Date.now();
     const el = $('#countdown');
@@ -1845,6 +1898,7 @@
         photoPrize: Math.max(0, parseInt($('#s-photoprize').value, 10) || 0),
         predMaxPct: Math.min(100, Math.max(1, parseInt($('#s-predpct').value, 10) || Store.DEFAULTS.predMaxPct)),
         bingoBallSeconds: Math.min(30, Math.max(2, parseFloat($('#s-bingoball').value) || Store.DEFAULTS.bingoBallSeconds)),
+        stopwatchFee: Number.isNaN(parseInt($('#s-swfee').value, 10)) ? Store.DEFAULTS.stopwatchFee : Math.max(0, parseInt($('#s-swfee').value, 10)),
         startDate: $('#s-startdate').value || Store.DEFAULTS.startDate,
         endDate: $('#s-end').value || Store.DEFAULTS.endDate,
         limitSchedule: sched.length ? sched : Store.DEFAULTS.limitSchedule,
@@ -2136,7 +2190,7 @@
   const MN = {
     get S() { return S; }, get view() { return view; },
     $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS, countUp,
-    foldOpen, foldCount, showSeg, swSecs, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
+    foldOpen, foldCount, showSeg, swSecs, noChips, needChips, goLoan, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
     me, player, who, face, deviceId, isAdmin, bankId, isSpectator, setSpectator,
     balances, balancesAt, effects, sortedPlayers, playerStats, achievements, txItem, txLine,
     maxBetFor, pairMax, currentPct, started, ended, startTs, endTs, fmtDate, ago, lastRound, lastRoundTs,

@@ -83,7 +83,7 @@
       if (myId && !mine) {
         // Para sentarse basta con poder pagar la entrada
         const bal = MN.balances()[myId] || 0;
-        if (t.buyIn > bal) status += ` <span class="muted small">· no te llega: la entrada es de ${t.buyIn} y tienes ${bal}</span>`;
+        if (t.buyIn > bal) status += MN.noChips(t.buyIn, 'Entrada a la mesa');
         else actions += t.mode === 'teams' ? TEAMS.map((tm) => btn('join', `Sentarme en el ${tm}`, 'primary', `data-team="${tm}"`)).join('') : btn('join', '🪑 Sentarme', 'primary');
       }
       if (mine && t.createdBy !== myId) actions += btn('leave', 'Levantarme', 'ghost');
@@ -268,7 +268,7 @@
       switch (b.dataset.tact) {
         case 'join': {
           if (!myId || seated(t, myId)) return;
-          if (t.buyIn > (MN.balances()[myId] || 0)) return MN.toast('No tienes fichas suficientes para la entrada', 'bad');
+          if (t.buyIn > (MN.balances()[myId] || 0)) return MN.needChips(t.buyIn, 'Entrada a la mesa');
           await MN.act(() => Store.update('tables', t.id, { seats: [...t.seats, { player: myId, team: b.dataset.team || null }] }), '🪑 Te has sentado a la mesa');
           break;
         }

@@ -93,7 +93,7 @@
     },
     stopwatch: {
       name: 'Cronómetro global', icon: '⏱️',
-      desc: (s) => `Apúntate en los ${s.stopwatchSignupMinutes} minutos previos. Cada uno pone el ${s.stopwatchPct}% del capital del más pobre de los apuntados. El reloj baja desde ${s.stopwatchTarget},00: páralo en 0,00 (el número se oculta a los 3 s). El que más se acerque se lleva el bote.`,
+      desc: (s) => `Apúntate en los ${s.stopwatchSignupMinutes} minutos previos. La entrada cuesta ${s.stopwatchFee != null ? s.stopwatchFee : 5} fichas. El reloj baja desde ${s.stopwatchTarget},00: páralo en 0,00 (el número se oculta a los 3 s). El que más se acerque se lleva el bote.`,
     },
     plebiscite: {
       name: 'Evento fascista', icon: '🦅',
@@ -132,6 +132,7 @@
   // ---------------------------------------------------------- utilidades
   const set = () => MN.S.settings;
   const events = () => (MN.S.events || []).filter((e) => e.status !== 'cancelled');
+  const swFee = () => { const v = Number(set().stopwatchFee); return set().stopwatchFee != null && Number.isFinite(v) ? Math.max(0, v) : 5; };
   const entriesOf = (ev, kind) => (MN.S.entries || []).filter((x) => x.eventId === ev.id && x.kind === kind && !x.withdrawn);
   const happyEnd = (ev) => ev.at + (Number(set().happyMinutes) || 60) * MIN;
   const signupStart = (ev) => ev.at - (Number(set().stopwatchSignupMinutes) || 15) * MIN;
@@ -219,7 +220,7 @@
     const b = (act, label, cls = 'primary') => `<button type="button" class="btn ${cls}" data-evact="${act}" data-id="${MN.esc(ev.id)}">${label}</button>`;
     if (ev.type === 'bingo' && ph === 'selling') {
       const n = bingoCards(ev).filter((x) => x.player === mine.id).length; const max = Number(s.bingoMaxCards) || 4;
-      return `<div class="ev-actions">${bal >= s.bingoPrice && n < max ? b('bcard', `🎱 Comprar cartón (${s.bingoPrice})`) : ''}<span class="muted small">Tienes ${n}/${max} cartones · bote: <b>${bingoPot(ev)}</b></span>${n ? b('bwatch', '👀 Ver mis cartones', 'ghost') : ''}</div>`;
+      return `${n < max && bal < s.bingoPrice ? MN.noChips(Number(s.bingoPrice), 'Cada cartón') : ''}<div class="ev-actions">${bal >= s.bingoPrice && n < max ? b('bcard', `🎱 Comprar cartón (${s.bingoPrice} fichas)`) : ''}<span class="muted small">Tienes ${n}/${max} cartones · bote: <b>${bingoPot(ev)}</b></span>${n ? b('bwatch', '👀 Ver mis cartones', 'ghost') : ''}</div>`;
     }
     if (ev.type === 'bingo' && ph === 'drawing') return `<div class="ev-actions">${b('bwatch', '🎱 ¡Ver el bingo en directo!')}</div>`;
     if (ev.type === 'lottery' && ph === 'selling') {
@@ -233,7 +234,7 @@
           <div><b>${pct}%</b><span>de ganar</span></div>
           <div><b>${lotteryPot(ev)}</b><span>de bote</span></div>
         </div>
-        <div class="ev-actions">${bal >= s.lotteryPrice ? b('ticket', `🎟️ Comprar boleto (${s.lotteryPrice})`) : '<span class="muted small">No te llega para otro boleto.</span>'}</div>`;
+        ${bal >= s.lotteryPrice ? `<div class="ev-actions">${b('ticket', `🎟️ Comprar boleto (${s.lotteryPrice} fichas)`)}</div>` : MN.noChips(Number(s.lotteryPrice), 'Cada boleto')}`;
     }
     if (ev.type === 'dilemma' && ph === 'choosing') {
       const pair = dilemmaPairs(ev).find((p) => p.includes(mine.id));
@@ -249,21 +250,18 @@
       const opts = MN.sortedPlayers(MN.balances()).map((p) => `<option value="${MN.esc(p.id)}" ${(pvChoice[ev.id] || (free && free.for)) === p.id ? 'selected' : ''}>${MN.esc(p.emoji)} ${MN.esc(p.name)}${p.id === mine.id ? ' (tú)' : ''}</option>`).join('');
       const bought = entriesOf(ev, 'vote').filter((x) => x.player === mine.id && x.extra).length;
       return `<div class="ev-actions plebiscite-actions"><select class="pv-sel" data-ev="${MN.esc(ev.id)}">${opts}</select>
-        ${b('vote', free ? '🔁 Cambiar mi voto' : '🗳️ Votar gratis')}${bal >= s.plebiscitePrice ? b('buyvote', `💰 Comprar voto (${s.plebiscitePrice})`, 'ghost') : ''}
-        <span class="muted small">🤫 Voto secreto: el recuento se sabrá al final.${free ? ` · Tu voto: ${MN.esc(MN.player(free.for).name)}` : ''}${bought ? ` · Votos comprados: ${bought}` : ''}</span></div>`;
+        ${b('vote', free ? '🔁 Cambiar mi voto' : '🗳️ Votar gratis')}${bal >= s.plebiscitePrice ? b('buyvote', `💰 Comprar voto extra (${s.plebiscitePrice} fichas)`, 'ghost') : ''}
+        <span class="muted small">🤫 Voto secreto: el recuento se sabrá al final.${free ? ` · Tu voto: ${MN.esc(MN.player(free.for).name)}` : ''}${bought ? ` · Votos comprados: ${bought}` : ''}</span></div>${bal < s.plebiscitePrice ? MN.noChips(Number(s.plebiscitePrice), 'Cada voto extra') : ''}`;
     }
     if (ev.type === 'stopwatch') {
       const me = mySignup(ev, mine.id);
       const n = entriesOf(ev, 'signup').length;
       if (ph === 'signup') {
-        // Entrada: el X% de lo que tenga el más pobre de los apuntados (contándote a ti si te apuntas)
-        const pct = Number(s.stopwatchPct) || 5; const bl = MN.balances();
-        const ids = entriesOf(ev, 'signup').map((x) => x.player).concat(me ? [] : [mine.id]);
-        const fee = Math.max(1, Math.floor((Math.min(...ids.map((id) => bl[id] || 0)) * pct) / 100));
-        const info = me ? `✅ Estás apuntado · entrada ahora: <b>${fee}</b> fichas`
-          : bal > 0 ? `Entrada si te apuntas: <b>${fee}</b> fichas (el ${pct}% del más pobre de los apuntados)`
-            : `🚫 Con 0 fichas no puedes apuntarte: la entrada es el ${pct}% de lo que tenga el más pobre de los apuntados.`;
-        return `<div class="ev-actions">${me ? b('unsign', 'Borrarme', 'ghost') : bal > 0 ? b('sign', '📝 Apuntarme') : ''}<span class="muted small">${info} · ${n} apuntados</span></div>`;
+        const fee = swFee(); const pot = n * fee;
+        const fees = fee ? `<b>${fee}</b> ${fee === 1 ? 'ficha' : 'fichas'}` : '<b>gratis</b>';
+        if (me) return `<div class="ev-actions">${b('unsign', 'Borrarme', 'ghost')}<span class="muted small">✅ Estás apuntado (entrada: ${fees}) · ${n} apuntados · bote: <b>${pot}</b></span></div>`;
+        if (bal < fee) return `${MN.noChips(fee, 'Entrada al cronómetro')}<div class="ev-actions"><span class="muted small">${n} apuntados · bote: <b>${pot}</b></span></div>`;
+        return `<div class="ev-actions">${b('sign', `📝 Apuntarme (${fee ? `${fee} ${fee === 1 ? 'ficha' : 'fichas'}` : 'gratis'})`)}<span class="muted small">Entrada: ${fees}. Quien pare más cerca de 0,00 se lleva el bote · ${n} apuntados · bote: <b>${pot}</b></span></div>`;
       }
       if (ph === 'playing' && me) return `<div class="ev-actions">${me.attemptMs == null ? b('play', '⏱️ ¡JUGAR!') : `<span>Paraste en <b>${MN.swSecs(me.attemptMs)} s</b> · esperando al resto…</span>`}</div>`;
       if (ph === 'playing') return `<div class="ev-actions"><span class="muted small">${n} jugadores en liza. Te lo perdiste…</span></div>`;
@@ -805,8 +803,7 @@
       return Store.update('events', ev.id, { status: 'done', result });
     }
     const bal = MN.balancesAt(ev.at);
-    const poorest = Math.min(...signed.map((x) => bal[x.player] || 0));
-    const buyIn = Math.max(1, Math.floor((poorest * (Number(s.stopwatchPct) || 5)) / 100));
+    const buyIn = swFee();
     const played = signed.filter((x) => x.attemptMs != null)
       .map((x) => ({ player: x.player, ms: x.attemptMs, diff: Math.abs(x.attemptMs - target), at: x.playedAt }))
       .sort((a, b) => a.diff - b.diff || a.at - b.at);
@@ -946,7 +943,7 @@
       const s = set(); const now = Date.now();
       if (b.dataset.evact === 'ticket') {
         if (phase(ev) !== 'selling') return;
-        if ((MN.balances()[mine.id] || 0) < s.lotteryPrice) return MN.toast('No te llega para un boleto', 'bad');
+        if ((MN.balances()[mine.id] || 0) < s.lotteryPrice) return MN.needChips(Number(s.lotteryPrice), 'Cada boleto');
         const id = Store.uid();
         await MN.act(() => Store.putMany({
           entries: [{ id, eventId: ev.id, kind: 'ticket', player: mine.id, ts: now }],
@@ -955,6 +952,7 @@
       }
       if (b.dataset.evact === 'sign') {
         if (phase(ev) !== 'signup') return;
+        if ((MN.balances()[mine.id] || 0) < swFee()) return MN.needChips(swFee(), 'Entrada al cronómetro');
         await MN.act(() => Store.put('entries', { id: `sw_${ev.id}_${mine.id}`, eventId: ev.id, kind: 'signup', player: mine.id, ts: now }), '📝 Apuntado. Cuando empiece, te tocará jugar.');
       }
       if (b.dataset.evact === 'unsign') {
@@ -965,7 +963,7 @@
       if (b.dataset.evact === 'bcard') {
         if (phase(ev) !== 'selling') return;
         if (bingoCards(ev).filter((x) => x.player === mine.id).length >= (Number(s.bingoMaxCards) || 4)) return MN.toast('Ya tienes el máximo de cartones', 'bad');
-        if ((MN.balances()[mine.id] || 0) < s.bingoPrice) return MN.toast('No te llega para un cartón', 'bad');
+        if ((MN.balances()[mine.id] || 0) < s.bingoPrice) return MN.needChips(Number(s.bingoPrice), 'Cada cartón');
         const id = Store.uid();
         await MN.act(() => Store.putMany({
           entries: [{ id, eventId: ev.id, kind: 'bcard', player: mine.id, ts: now }],
@@ -986,7 +984,7 @@
         if (b.dataset.evact === 'vote') {
           await MN.act(() => Store.put('entries', { id: `pv_${ev.id}_${mine.id}`, eventId: ev.id, kind: 'vote', player: mine.id, for: cand, ts: now }), `🗳️ Has votado a ${name}`);
         } else {
-          if ((MN.balances()[mine.id] || 0) < s.plebiscitePrice) return MN.toast('No te llega para comprar un voto', 'bad');
+          if ((MN.balances()[mine.id] || 0) < s.plebiscitePrice) return MN.needChips(Number(s.plebiscitePrice), 'Cada voto extra');
           const id = Store.uid();
           await MN.act(() => Store.putMany({
             entries: [{ id, eventId: ev.id, kind: 'vote', extra: true, player: mine.id, for: cand, ts: now }],
