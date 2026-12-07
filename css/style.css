@@ -1389,3 +1389,18 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .me-btn .badge { top: -6px; left: auto; right: -6px; }
 
 .cal-day-t { text-transform: capitalize; }
+
+/* ===== Submenús dentro de cada pantalla ===== */
+.subnav { margin: 4px 0 14px; box-shadow: 0 8px 18px rgba(0, 0, 0, .45); }
+.seg-4 { grid-template-columns: repeat(4, 1fr); position: sticky; top: 6px; z-index: 5; background: var(--bg, #06140e); }
+.seg-4 button { position: relative; display: grid; justify-items: center; gap: 3px; font-size: 12px; padding: 8px 2px; }
+.seg-4 button > span { font-size: 18px; line-height: 1; }
+.section-title .fold-n { display: inline-grid; vertical-align: middle; margin-left: 6px; font-family: Inter, system-ui, sans-serif; letter-spacing: 0; }
+.section-title .fold-n:empty { display: none; }
+/* Normas: cada apartado plegable */
+.fold.rule .fold-body { display: block; }
+.fold.rule > summary { font-size: 16px; }
+/* Reglas de la casa: por temas y con el botón de guardar siempre a mano */
+.settings-groups .fold { margin: 8px 0; }
+.settings-groups .fold-body > label { margin: 0; }
+.settings-save { position: sticky; bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 10px); z-index: 4; width: 100%; margin-top: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .55); }

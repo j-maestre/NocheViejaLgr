@@ -968,9 +968,9 @@
       <div class="cp-amount">${c.allIn ? allInAmount(c.from, c.to) : c.amount} <span>fichas</span></div>
       <button type="button" class="link cp-reject" id="cp-reject">🐔 Rechazar el reto</button>
       <p class="hint center">Si ahora no puedes, contéstalo luego desde ⚔️ Duelo.</p></div>`, '✅ Aceptar', '⏰ Más tarde');
-    if (rejectNow) { rejectNow = false; go('duelo'); const r = $(`[data-act="reject"][data-id="${c.id}"]`); if (r) r.click(); return; }
+    if (rejectNow) { rejectNow = false; go('duelo'); showSeg('duelo', 'retos'); const r = $(`[data-act="reject"][data-id="${c.id}"]`); if (r) r.click(); return; }
     if (!ok) return; // más tarde: se queda pendiente en ⚔️ Duelo
-    go('duelo');
+    go('duelo'); showSeg('duelo', 'retos');
     const b = $(`[data-act="accept"][data-id="${c.id}"]`);
     if (b) b.click();
   }
@@ -1304,7 +1304,12 @@
     const cur = currentPct();
     const fine = Number(s.cowardFine) || 0;
     const cooldown = Number(s.rejectCooldownHours) || 0;
-    const section = (icon, title, body) => `<div class="card rule"><h3>${icon} ${title}</h3>${body}</div>`;
+    let nSec = 0;
+    const section = (icon, title, body) => {
+      const id = 'rule-' + String(title).normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+      const open = foldOpen(id, nSec++ === 0);
+      return `<details class="fold rule" data-fold="${id}"${open ? ' open' : ''}><summary><span>${icon} ${title}</span></summary><div class="fold-body">${body}</div></details>`;
+    };
 
     $('#rules').innerHTML = [
       section('🎯', 'El objetivo', `
@@ -1532,6 +1537,7 @@
     renderRules();
     MODULES.forEach((m) => { try { if (m.render) m.render(); } catch (e) { console.error(e); } });
     renderWelcome();
+    updateSegBadges();
   }
 
   // Barrido: cada módulo genera los movimientos automáticos que falten (premios,
@@ -2054,10 +2060,55 @@
     try { localStorage.setItem('mn_folds', JSON.stringify(st)); } catch (err) { /* nada */ }
     if (d.open && d.querySelector('.chart')) window.dispatchEvent(new Event('resize')); // la gráfica se dibuja con el ancho real
   }, true);
+  // Submenús dentro de una pantalla (Duelo, Perfil, Banca): cada móvil recuerda el último que abriste
+  const segStore = () => { try { return JSON.parse(localStorage.getItem('mn_segs')) || {}; } catch (e) { return {}; } };
+  function showSeg(group, name, save = true) {
+    const nav = $(`[data-seg="${group}"]`); if (!nav) return;
+    const btns = [...nav.querySelectorAll('[data-seg-btn]')];
+    if (!btns.some((b) => b.dataset.segBtn === name)) name = btns[0].dataset.segBtn;
+    btns.forEach((b) => { const on = b.dataset.segBtn === name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $$(`[data-seg-pane="${group}"]`).forEach((p) => { p.hidden = p.dataset.name !== name; });
+    if (save) { const st = segStore(); st[group] = name; try { localStorage.setItem('mn_segs', JSON.stringify(st)); } catch (e) { /* nada */ } }
+    if (group === 'perfil' && name === 'datos' && S) renderProfile(); // la gráfica se dibuja con el ancho real
+  }
+  // Avisos en cada submenú: lo que espera algo de ti
+  function updateSegBadges() {
+    const set = (group, name, n) => { const b = $(`[data-seg="${group}"] [data-seg-btn="${name}"] .seg-badge`); if (b) { b.hidden = !n; b.textContent = n || ''; } };
+    const needs = (group, name) => $$(`[data-seg-pane="${group}"][data-name="${name}"] .needs-me`).length;
+    set('duelo', 'retos', needs('duelo', 'retos'));
+    set('duelo', 'mesas', needs('duelo', 'mesas'));
+    const live = $('#bet-tab-live'); set('duelo', 'vivo', live && !live.hidden ? '🎰' : 0);
+    const mb = $('#me-badge'); set('perfil', 'jugar', mb && !mb.hidden ? mb.textContent : 0);
+    set('banca', 'gestion', $$('#loanreq-admin .loanreq-list > li').length);
+  }
+  $$('[data-seg]').forEach((nav) => showSeg(nav.dataset.seg, segStore()[nav.dataset.seg], false));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-seg-btn]'); if (!b || b.classList.contains('on')) return;
+    const nav = b.closest('[data-seg]');
+    showSeg(nav.dataset.seg, b.dataset.segBtn);
+    // Si estabas abajo del todo, sube hasta el submenú para ver el principio del apartado
+    const prev = nav.previousElementSibling;
+    const y = prev ? prev.getBoundingClientRect().bottom + window.scrollY : 0;
+    if (window.scrollY > y) window.scrollTo(0, y);
+    updateSegBadges();
+  });
+  // Un campo no válido dentro de un desplegable cerrado: se abre para que se vea el error
+  document.addEventListener('invalid', (e) => {
+    const t = e.target; if (!t.closest) return;
+    const d = t.closest('details'); if (d) d.open = true;
+    const p = t.closest('[data-seg-pane]'); if (p && p.hidden) showSeg(p.dataset.segPane, p.dataset.name);
+  }, true);
+  // Banca → Más → Eventos: lleva a la pantalla de eventos con el gestor abierto
+  $('#ba-events').addEventListener('click', () => {
+    go('eventos');
+    const t = $('#ev-panes [data-evpane="cal"]'); if (t) t.click();
+    const d = $('#cal-admin'); if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
+  });
+
   const MN = {
     get S() { return S; }, get view() { return view; },
     $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS, countUp,
-    foldOpen, foldCount, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
+    foldOpen, foldCount, showSeg, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
     me, player, who, face, deviceId, isAdmin, bankId, isSpectator, setSpectator,
     balances, balancesAt, effects, sortedPlayers, playerStats, achievements, txItem, txLine,
     maxBetFor, pairMax, currentPct, started, ended, startTs, endTs, fmtDate, ago, lastRound, lastRoundTs,
