@@ -1,5 +1,5 @@
 // ============================================================
-//  MÓDULO: 🎰 RULETA DE LA BANCA
+//  MÓDULO: RULETA DE LA BANCA (en ⚔️ Duelo → Ruleta; icono .rl-icon dibujado con CSS)
 //  Ruleta europea (37 casillas, en su orden real) contra la Banca.
 //  Tablero real: números sueltos (35 a 1), docenas y columnas (2 a 1),
 //  rojo/negro, par/impar y 1-18/19-36 (1 a 1). Sin límite de apuesta:
@@ -99,7 +99,7 @@
     const box = MN.$('#roulette'); box.hidden = false; document.body.classList.add('no-scroll');
     bets = {};
     box.innerHTML = `<div class="rl-inner">
-      <div class="rl-top"><div class="ag-title">🎰 Ruleta de la Banca</div><button type="button" class="tv-exit" data-rl="close">✕</button></div>
+      <div class="rl-top"><div class="ag-title"><span class="rl-icon"></span> Ruleta de la Banca</div><button type="button" class="tv-exit" data-rl="close">✕</button></div>
       <div class="rl-wheel-wrap">${wheelSvg()}<div class="rl-result" id="rl-result"></div></div>
       <div class="rl-hist" id="rl-hist">${history.map((n) => `<span class="${color(n)}">${n}</span>`).join('')}</div>
       <div class="rl-chips">${CHIPS.map((c) => `<button type="button" class="rl-chipsel ${c === chip ? 'on' : ''}" data-chip="${c}">${c}</button>`).join('')}<button type="button" class="rl-chipsel all" data-chip="all">TODO</button></div>
@@ -107,7 +107,7 @@
       <div class="rl-total" id="rl-total"></div>
       <div class="rl-actions"><button type="button" class="btn ghost" data-rl="undo">↶ Deshacer</button><button type="button" class="btn ghost" data-rl="clear">Borrar</button>
         <button type="button" class="btn ghost" data-rl="repeat" ${lastBets ? '' : 'disabled'}>🔁 Repetir</button></div>
-      <button type="button" class="btn primary rl-go" id="rl-spin" data-rl="spin">🎰 ¡Girar!</button></div>`;
+      <button type="button" class="btn primary rl-go" id="rl-spin" data-rl="spin"><span class="rl-icon"></span> ¡Girar!</button></div>`;
     paintBets();
   }
   function closeTable() { if (spinning) return; const box = MN.$('#roulette'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('no-scroll'); }
@@ -164,17 +164,28 @@
     init(api) {
       MN = api;
       MN.registerTx('roulette', {
-        line: (t) => ({ icon: '🎰', text: `${MN.who(t.player)} ${t.won > t.bet ? `gana <b>${t.won - t.bet}</b>` : t.won === t.bet ? 'recupera lo apostado' : `pierde <b>${t.bet - t.won}</b>`} en la ruleta`, sub: `Sale el ${t.result} ${t.result === 0 ? '(verde)' : RED.has(t.result) ? '(rojo)' : '(negro)'} · apostó ${t.bet}` }),
+        line: (t) => ({ icon: '<span class="rl-icon"></span>', text: `${MN.who(t.player)} ${t.won > t.bet ? `gana <b>${t.won - t.bet}</b>` : t.won === t.bet ? 'recupera lo apostado' : `pierde <b>${t.bet - t.won}</b>`} en la ruleta`, sub: `Sale el ${t.result} ${t.result === 0 ? '(verde)' : RED.has(t.result) ? '(rojo)' : '(negro)'} · apostó ${t.bet}` }),
       });
       document.addEventListener('click', onClick);
     },
     render() {
-      const el = MN.$('#roulette-card'); if (!el) return;
-      el.hidden = !MN.me() || !MN.started() || MN.ended();
+      const el = MN.$('#roulette-card'); if (!el || !MN.S) return;
+      const why = !MN.me() ? 'Siéntate a la mesa para jugar.' : !MN.started() ? 'Abre cuando empiece la partida.' : MN.ended() ? 'La mesa está cerrada.' : '';
+      el.classList.toggle('off', !!why);
+      el.querySelector('[data-roulette-open]').disabled = !!why;
+      MN.$('#rl-card-sub').textContent = why || 'Pleno, rojo o negro, docenas… Contra la Banca y sin límite de apuesta.';
+      // Últimas tiradas de todos y cómo le va a la Banca
+      const spins = MN.S.txs.filter((t) => t.kind === 'roulette' && !t.voided);
+      const bank = spins.reduce((a, t) => a + (t.bet || 0) - (t.won || 0), 0);
+      MN.foldCount('du-rl', spins.length);
+      const info = MN.$('#rl-bank'); info.hidden = !spins.length;
+      info.innerHTML = bank > 0 ? `🏦 La Banca va ganando <b>${bank}</b> fichas en la ruleta.` : bank < 0 ? `🏦 La Banca va perdiendo <b>${-bank}</b> fichas en la ruleta. ¡Aprovechad!` : '🏦 La Banca va empatada en la ruleta.';
+      MN.$('#rl-feed').innerHTML = spins.length ? spins.slice(-20).reverse().map((t) => MN.txItem(t, false)).join('')
+        : '<li class="empty">Nadie ha girado todavía. ¿Quién se atreve?</li>';
     },
     rules(section) {
-      return section('🎰', 'Ruleta de la Banca', `<ul>
-        <li>Ruleta europea (0 al 36) contra la Banca, en <b>⚔️ Duelo → 🎰 Ruleta</b>. Sin límite de apuesta: hasta todo lo que tengas.</li>
+      return section('<span class="rl-icon"></span>', 'Ruleta de la Banca', `<ul>
+        <li>Ruleta europea (0 al 36) contra la Banca, en <b>⚔️ Duelo → <span class="rl-icon"></span> Ruleta</b>. Sin límite de apuesta: hasta todo lo que tengas.</li>
         <li>Número suelto paga <b>35 a 1</b>; docena y columna, <b>2 a 1</b>; rojo/negro, par/impar, 1-18/19-36, <b>1 a 1</b>. Con el 0 pierden las apuestas sencillas.</li></ul>`);
     },
   };

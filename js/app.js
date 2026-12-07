@@ -279,7 +279,8 @@
 
   // Retos de cronómetro: se juegan dentro de la app y gana quien se acerque más al objetivo
   const isSwGame = (c) => /cron[oó]metro/i.test(c.game || '');
-  const swSecs = (ms) => (ms / 1000).toFixed(2).replace('.', ',');
+  // Cronómetro en cuenta atrás: lo que marcaba el reloj al pararlo (desde el objetivo hasta 0,00; negativo si te pasaste)
+  const swSecs = (ms) => { const r = (Number(S.settings.stopwatchTarget) || 10) * 1000 - ms; return (r < 0 ? '−' : '') + (Math.abs(r) / 1000).toFixed(2).replace('.', ','); };
   function swWinner(c) {
     const target = (Number(S.settings.stopwatchTarget) || 10) * 1000;
     const [a, b] = [c.from, c.to];
@@ -493,6 +494,7 @@
     if (v === 'banca' && isAdmin()) fillSettingsForm();
     if (v === 'perfil') { fillProfileForm(); if (S) renderProfile(); }
     if (v === 'ranking' && S && S.players.length) renderRanking();
+    updateSegBadges();
     try { localStorage.setItem('mn_view', v); } catch (e) { /* nada */ }
     window.scrollTo(0, 0);
   }
@@ -865,7 +867,7 @@
     } else if (c.status === 'accepted' && isSwGame(c)) {
       const played = [c.from, c.to].filter((id) => c['sw_' + id] != null).length;
       if (mineC && c['sw_' + myId] == null) {
-        status = `⏱️ ¡A jugar! Para el reloj lo más cerca posible de <b>${esc(S.settings.stopwatchTarget || 10)},00 s</b>. Gana quien más se acerque.`;
+        status = `⏱️ ¡A jugar! El reloj baja desde <b>${esc(S.settings.stopwatchTarget || 10)},00</b>: páralo lo más cerca posible de <b>0,00</b>. Gana quien más se acerque.`;
         actions = btn('swplay', '⏱️ Jugar mi turno', 'primary');
       } else if (mineC) {
         status = `⏱️ Tu marca: <b>${swSecs(c['sw_' + myId])} s</b>. Esperando a que juegue <b class="who">${esc(rival.name)}</b>…`;
@@ -1238,6 +1240,31 @@
   // ============================================================
   //  RENDER: PERFIL
   // ============================================================
+  // 🪙 Tus fichas junto a tu foto, siempre a la vista (al bajar se queda fija arriba a la derecha)
+  let hud = { id: null, bal: null };
+  function renderHud() {
+    const mine = me(); const el = $('#me-chips'); if (!el) return;
+    el.hidden = !mine;
+    if (!mine) { hud = { id: null, bal: null }; return; }
+    const v = balances()[mine.id] || 0; const n = $('#me-chips-n');
+    if (hud.id !== mine.id || hud.bal == null) n.textContent = v;
+    else if (v !== hud.bal) {
+      const d = v - hud.bal;
+      if (document.visibilityState === 'visible') {
+        countUp(n, hud.bal, v);
+        const f = document.createElement('span'); f.className = 'chip-float ' + (d > 0 ? 'up' : 'down'); f.textContent = (d > 0 ? '+' : '−') + Math.abs(d);
+        el.appendChild(f); setTimeout(() => f.remove(), 1700);
+        el.classList.remove('bump-up', 'bump-down'); void el.offsetWidth; el.classList.add(d > 0 ? 'bump-up' : 'bump-down');
+      } else n.textContent = v;
+    }
+    hud = { id: mine.id, bal: v };
+  }
+  $('#me-chips').addEventListener('click', () => go('perfil'));
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => document.body.classList.toggle('hud-float', !en.isIntersecting && en.boundingClientRect.top < 0))
+      .observe($('.top .brand > div'));
+  }
+
   let pfShown = null; // fichas que se vieron por última vez en el perfil (para animar el cambio)
   function renderProfile() {
     const mine = me();
@@ -1326,7 +1353,7 @@
           <li>Jugáis en la vida real.</li>
           <li>Uno de los dos registra quién ha ganado y <b>el otro lo confirma</b>. Hasta entonces no se mueve ninguna ficha.</li>
           <li>💣 <b>ALL IN</b>: una vez en toda la partida, cada uno puede retar a alguien a jugarse <b>todas las fichas</b> (las del más pobre de los dos), sin límite de apuesta. Si te lo rechazan, lo recuperas.</li>
-          <li>⏱️ Los retos de <b>cronómetro</b> se juegan dentro de la app: cada uno para el reloj en su móvil (un intento) y gana automáticamente quien más se acerque a ${n(s.stopwatchTarget || 10)},00 s.</li>
+          <li>⏱️ Los retos de <b>cronómetro</b> se juegan dentro de la app: el reloj baja desde ${n((s.stopwatchTarget || 10) + ',00')} y cada uno lo para en su móvil (un intento): gana automáticamente quien lo pare más cerca de <b>0,00</b>.</li>
         </ol>
         <ul>
           <li>Si no estáis de acuerdo con el resultado, se vuelve a registrar. Si seguís sin poneros de acuerdo, <b>decide la Banca</b>.</li>
@@ -1527,6 +1554,7 @@
     S.challenges.filter(agDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || isAdmin()) finishAg(c); });
     S.challenges.filter(swDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || isAdmin()) finishSw(c); });
     renderImpBanner();
+    renderHud();
     renderRanking();
     renderChallengeForm();
     renderChallenges();
@@ -2108,7 +2136,7 @@
   const MN = {
     get S() { return S; }, get view() { return view; },
     $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS, countUp,
-    foldOpen, foldCount, showSeg, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
+    foldOpen, foldCount, showSeg, swSecs, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
     me, player, who, face, deviceId, isAdmin, bankId, isSpectator, setSpectator,
     balances, balancesAt, effects, sortedPlayers, playerStats, achievements, txItem, txLine,
     maxBetFor, pairMax, currentPct, started, ended, startTs, endTs, fmtDate, ago, lastRound, lastRoundTs,

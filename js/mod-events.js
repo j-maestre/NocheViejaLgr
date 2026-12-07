@@ -93,7 +93,7 @@
     },
     stopwatch: {
       name: 'Cronómetro global', icon: '⏱️',
-      desc: (s) => `Apúntate en los ${s.stopwatchSignupMinutes} minutos previos. Cada uno pone el ${s.stopwatchPct}% del capital del más pobre de los apuntados. Para el reloj en ${s.stopwatchTarget},00 s (el número se oculta a los 3 s): el que más se acerque se lleva el bote.`,
+      desc: (s) => `Apúntate en los ${s.stopwatchSignupMinutes} minutos previos. Cada uno pone el ${s.stopwatchPct}% del capital del más pobre de los apuntados. El reloj baja desde ${s.stopwatchTarget},00: páralo en 0,00 (el número se oculta a los 3 s). El que más se acerque se lleva el bote.`,
     },
     plebiscite: {
       name: 'Evento fascista', icon: '🦅',
@@ -195,12 +195,16 @@
     switch (ev.type) {
       case 'communist': return r.from ? `☭ Se expropiaron <b>${r.amount}</b> fichas a ${who(r.from)} para ${r.to.map(who).join(', ')}` : 'No hubo nada que repartir';
       case 'happyhour': return `🍻 Terminó. ${r.bonuses ? `La Banca pagó <b>${r.bonuses}</b> fichas extra` : 'Nadie aprovechó la happy hour'}`;
-      case 'lottery': return r.winner ? `🎟️ Ganó ${who(r.winner)}: <b>${r.pot}</b> fichas (${r.tickets} boletos)` : 'No se vendió ningún boleto';
+      case 'lottery': {
+        if (!r.winner) return 'No se vendió ningún boleto';
+        const mine = MN.me(); const n = mine ? myTickets(ev, mine.id) : 0;
+        return `🎟️ Ganó ${who(r.winner)}: <b>${r.pot}</b> fichas (${r.tickets} boletos vendidos${n ? `, tú tenías ${n}` : ''})`;
+      }
       case 'bingo': return r.bingo ? `🎱 Línea: ${r.line.map(who).join(', ')} · ¡Bingo!: ${r.bingo.map(who).join(', ')} (bote ${r.pot})` : (r.note || 'No hubo bingo');
       case 'king': return r.top ? `👑 ${who(r.top)} reinó ${r.reigns[r.top]} ${r.reigns[r.top] === 1 ? 'ronda' : 'rondas'} y cobró <b>${r.earned[r.top]}</b> fichas` : 'Nadie consiguió reinar en solitario';
       case 'dilemma': return r.pairs && r.pairs.length ? `🤝 ${r.pairs.length} parejas · ${r.pairs.filter((p) => p.a.c === 'coop' && p.b.c === 'coop').length} cooperaron · ${r.pairs.filter((p) => p.a.c === 'betray' && p.b.c === 'betray').length} se traicionaron mutuamente` : 'No hubo parejas';
       case 'plebiscite': return r.winner ? `🦅 ${who(r.winner)} es el nuevo Dictador con <b>${r.votes[r.winner]}</b> votos y cobró <b>${r.pot}</b> fichas de tributo` : 'Nadie votó: la democracia sobrevive (de momento)';
-      case 'stopwatch': return r.winner ? `⏱️ Ganó ${who(r.winner)} con <b>${secs(r.ms)} s</b> y se llevó <b>${r.pot}</b> fichas` : (r.note || 'No hubo partida');
+      case 'stopwatch': return r.winner ? `⏱️ Ganó ${who(r.winner)} parando en <b>${MN.swSecs(r.ms)} s</b> y se llevó <b>${r.pot}</b> fichas` : (r.note || 'No hubo partida');
       default: return '';
     }
   }
@@ -219,8 +223,17 @@
     }
     if (ev.type === 'bingo' && ph === 'drawing') return `<div class="ev-actions">${b('bwatch', '🎱 ¡Ver el bingo en directo!')}</div>`;
     if (ev.type === 'lottery' && ph === 'selling') {
-      const n = myTickets(ev, mine.id);
-      return `<div class="ev-actions">${bal >= s.lotteryPrice ? b('ticket', `🎟️ Comprar boleto (${s.lotteryPrice})`) : ''}<span class="muted small">Tienes ${n} ${n === 1 ? 'boleto' : 'boletos'} · bote: <b>${lotteryPot(ev)}</b></span></div>`;
+      // Tus boletos, los vendidos en total, tus probabilidades y el bote
+      const n = myTickets(ev, mine.id); const all = entriesOf(ev, 'ticket');
+      const buyers = new Set(all.map((x) => x.player)).size;
+      const pct = all.length ? Math.round((n / all.length) * 100) : 0;
+      return `<div class="lot-stats">
+          <div class="mine"><b>${n}</b><span>${n === 1 ? 'tu boleto' : 'tus boletos'}</span></div>
+          <div><b>${all.length}</b><span>vendidos${buyers ? ` · ${buyers} ${buyers === 1 ? 'jugador' : 'jugadores'}` : ''}</span></div>
+          <div><b>${pct}%</b><span>de ganar</span></div>
+          <div><b>${lotteryPot(ev)}</b><span>de bote</span></div>
+        </div>
+        <div class="ev-actions">${bal >= s.lotteryPrice ? b('ticket', `🎟️ Comprar boleto (${s.lotteryPrice})`) : '<span class="muted small">No te llega para otro boleto.</span>'}</div>`;
     }
     if (ev.type === 'dilemma' && ph === 'choosing') {
       const pair = dilemmaPairs(ev).find((p) => p.includes(mine.id));
@@ -228,8 +241,8 @@
       const partner = pair[0] === mine.id ? pair[1] : pair[0];
       const ch = myChoice(ev, mine.id);
       return `<div class="ev-actions dilemma-actions"><div class="small">Tu pareja: <b>${partner === BANK ? '🎩 la Banca' : MN.who(partner)}</b></div>
-        ${b('coop', '🤝 Cooperar', ch === 'coop' ? 'primary' : 'ghost')}${b('betray', '🔪 Traicionar', ch === 'betray' ? 'danger-btn' : 'ghost')}
-        <span class="muted small">${ch ? `Has elegido <b>${ch === 'coop' ? '🤝 cooperar' : '🔪 traicionar'}</b> (puedes cambiar hasta el final)` : 'Nadie sabrá qué has elegido hasta el final'}</span></div>`;
+        ${b('dlplay', ch ? '🔁 Cambiar mi elección' : '🎲 Jugar', ch ? 'ghost' : 'primary')}
+        <span class="muted small">${ch ? `Has elegido <b>${ch === 'coop' ? '🤝 cooperar' : '🔪 traicionar'}</b> en secreto (puedes cambiar hasta el final)` : 'Toca Jugar: te explicamos cómo va y eliges en secreto'}</span></div>`;
     }
     if (ev.type === 'plebiscite' && ph === 'voting') {
       const free = myFreeVote(ev, mine.id);
@@ -242,8 +255,17 @@
     if (ev.type === 'stopwatch') {
       const me = mySignup(ev, mine.id);
       const n = entriesOf(ev, 'signup').length;
-      if (ph === 'signup') return `<div class="ev-actions">${me ? b('unsign', 'Borrarme', 'ghost') + '<span class="muted small">✅ Estás apuntado</span>' : (bal > 0 ? b('sign', '📝 Apuntarme') : '')}<span class="muted small">${n} apuntados</span></div>`;
-      if (ph === 'playing' && me) return `<div class="ev-actions">${me.attemptMs == null ? b('play', '⏱️ ¡JUGAR!') : `<span>Tu marca: <b>${secs(me.attemptMs)} s</b> · esperando al resto…</span>`}</div>`;
+      if (ph === 'signup') {
+        // Entrada: el X% de lo que tenga el más pobre de los apuntados (contándote a ti si te apuntas)
+        const pct = Number(s.stopwatchPct) || 5; const bl = MN.balances();
+        const ids = entriesOf(ev, 'signup').map((x) => x.player).concat(me ? [] : [mine.id]);
+        const fee = Math.max(1, Math.floor((Math.min(...ids.map((id) => bl[id] || 0)) * pct) / 100));
+        const info = me ? `✅ Estás apuntado · entrada ahora: <b>${fee}</b> fichas`
+          : bal > 0 ? `Entrada si te apuntas: <b>${fee}</b> fichas (el ${pct}% del más pobre de los apuntados)`
+            : `🚫 Con 0 fichas no puedes apuntarte: la entrada es el ${pct}% de lo que tenga el más pobre de los apuntados.`;
+        return `<div class="ev-actions">${me ? b('unsign', 'Borrarme', 'ghost') : bal > 0 ? b('sign', '📝 Apuntarme') : ''}<span class="muted small">${info} · ${n} apuntados</span></div>`;
+      }
+      if (ph === 'playing' && me) return `<div class="ev-actions">${me.attemptMs == null ? b('play', '⏱️ ¡JUGAR!') : `<span>Paraste en <b>${MN.swSecs(me.attemptMs)} s</b> · esperando al resto…</span>`}</div>`;
       if (ph === 'playing') return `<div class="ev-actions"><span class="muted small">${n} jugadores en liza. Te lo perdiste…</span></div>`;
     }
     return '';
@@ -645,23 +667,25 @@
     const box = MN.$('#bingo'); if (!box) return;
     box.hidden = false; document.body.classList.add('no-scroll');
     const mine = MN.me(); let shownLine = false; let shownBingo = false; let lastCur = null; let first = true;
+    let landN = null; let landAt = 0; // la bola que está cayendo no se marca hasta que llega
     const e0 = events().find((x) => x.id === ev.id) || ev;
     const myCards = mine ? bingoCards(e0).filter((x) => x.player === mine.id) : [];
-    const card = (x) => { const c = cardNumbers(x.id); return `<div class="bg-card">${c.grid.map((row) => `<div class="bg-row">${Array.from({ length: 9 }, (_, k) => row[k] ? `<span data-n="${row[k]}">${row[k]}</span>` : '<span class="blank"></span>').join('')}</div>`).join('')}</div>`; };
+    const card = (x, i) => { const c = cardNumbers(x.id); return `<div class="bg-card" data-i="${i}"><div class="bg-tag"></div>${c.grid.map((row) => `<div class="bg-row">${Array.from({ length: 9 }, (_, k) => row[k] ? `<span data-n="${row[k]}">${row[k]}</span>` : '<span class="blank"></span>').join('')}</div>`).join('')}</div>`; };
     box.innerHTML = `<div class="bg-inner"><div class="rl-top"><div class="ag-title">🎱 Bingo</div><button type="button" class="tv-exit" data-bingo="close">✕</button></div>
       <div class="bg-stage">${drumSvg()}<div class="bg-fall" id="bg-fall"></div><div class="bg-ball" id="bg-ball">…</div></div>
       <div class="bg-count" id="bg-count"></div><div class="bg-last" id="bg-last"></div><div class="bg-calls" id="bg-calls"></div>
-      ${myCards.length ? `<div class="bg-cards">${myCards.map(card).join('')}</div>` : '<p class="hint center">No tienes cartones: estás mirando 👀</p>'}
-      <button type="button" class="btn bg-close" data-bingo="close">✕ Cerrar</button></div>`;
+      ${myCards.length ? `<div class="bg-cards">${myCards.map(card).join('')}</div>` : '<p class="hint center">No tienes cartones: estás mirando 👀</p>'}</div>`;
     const $ = (s) => box.querySelector(s);
     const show = (n, animate) => {
       const ball = $('#bg-ball'); const fall = $('#bg-fall');
       if (!animate) { ball.textContent = n; return; }
       // La bola sale del bombo, cae hasta el centro y aparece el número
       ball.classList.remove('pop'); ball.textContent = ''; ball.classList.add('empty');
+      landN = n; landAt = Date.now() + 1100;
       fall.classList.remove('go'); void fall.offsetWidth; fall.classList.add('go');
       setTimeout(() => {
         ball.classList.remove('empty'); ball.textContent = n; void ball.offsetWidth; ball.classList.add('pop');
+        paintCards();
         if (MN.fx) MN.fx.play('tick');
         box.querySelectorAll(`.bg-row span[data-n="${n}"]`).forEach((s) => s.classList.add('hit'));
       }, 1100);
@@ -673,8 +697,11 @@
       $('#bg-count').innerHTML = started ? `Bola ${out} de 90` : `Empieza en <b>${countdown(e.at - Date.now())}</b>`;
       $('#bg-last').innerHTML = order.slice(Math.max(0, out - 8), Math.max(0, out - 1)).reverse().map((n) => `<span>${n}</span>`).join('');
       // Marca en los cartones las bolas ya cantadas (la nueva se marca al caer)
-      const drawn = new Set(order.slice(0, out - (cur && cur !== lastCur && !first ? 1 : 0)));
+      const falling = (cur && cur !== lastCur && !first) || (cur === landN && Date.now() < landAt);
+      const drawn = new Set(order.slice(0, out - (falling ? 1 : 0)));
       box.querySelectorAll('.bg-row span[data-n]').forEach((s) => s.classList.toggle('hit', drawn.has(Number(s.dataset.n))));
+      state = { lineDone: !!(g && out > g.lineAt), over: !!(g && out > g.bingoAt), started };
+      paintCards();
       if (cur && cur !== lastCur) { show(cur, !first); lastCur = cur; }
       first = false;
       // La línea se anuncia en grande 5 segundos; después queda como un texto pequeño y quieto
@@ -687,6 +714,35 @@
       if (g && out > g.bingoAt && !shownBingo) { shownBingo = true; if (MN.fx) { MN.fx.play('win'); MN.fx.confetti({ count: 240 }); } }
       box.querySelector('.bg-cage').classList.toggle('fast', started && !(g && out > g.bingoAt));
     };
+    // 🔥 Cartones ordenados por lo cerca que están del premio; a dos brillan y a una tiemblan
+    let state = { lineDone: false, over: false, started: false };
+    function paintCards() {
+      const wrap = $('.bg-cards'); if (!wrap) return;
+      const { lineDone, over, started } = state;
+      const cards = [...wrap.children];
+      const before = new Map(cards.map((el) => [el, el.offsetTop]));
+      let tense = false;
+      cards.forEach((el) => {
+        const rows = [...el.querySelectorAll('.bg-row')].map((r) => [...r.querySelectorAll('span[data-n]')]);
+        const rowLeft = rows.map((r) => r.filter((sp) => !sp.classList.contains('hit')).length);
+        const lineLeft = Math.min(...rowLeft); const allLeft = rowLeft.reduce((a, v) => a + v, 0);
+        const left = !started || over ? null : lineDone ? allLeft : lineLeft;
+        const hot1 = left === 1; const hot2 = left === 2 || (lineDone && left === 3);
+        tense = tense || hot1;
+        el.style.order = String((left == null ? 0 : left) * 10 + Number(el.dataset.i));
+        el.classList.toggle('hot1', hot1); el.classList.toggle('hot2', hot2 && !hot1);
+        // Las casillas que te faltan, parpadeando, cuando estás cerca
+        rows.forEach((r, k) => r.forEach((sp) => sp.classList.toggle('want', !!left && (hot1 || hot2) && !sp.classList.contains('hit') && (lineDone || rowLeft[k] === left))));
+        const what = lineDone ? 'bingo' : 'línea';
+        el.querySelector('.bg-tag').innerHTML = left == null ? '' : left === 0 ? `✅ ¡${what.toUpperCase()}!` : hot1 ? `🔥 ¡A UNA PARA ${what.toUpperCase()}!` : `Te faltan <b>${left}</b> para ${what}`;
+        const prev = el.dataset.left == null ? null : Number(el.dataset.left);
+        if (hot1 && prev !== null && prev > 1 && MN.fx) MN.fx.play('swell');
+        el.dataset.left = left == null ? '' : left;
+      });
+      box.classList.toggle('tense', tense);
+      // El reordenado se anima (FLIP) en vez de saltar
+      cards.forEach((el) => { const dy = before.get(el) - el.offsetTop; if (dy && el.animate) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+    }
     clearInterval(bingoTimer); paint(); bingoTimer = setInterval(paint, 400);
   }
   function closeBingo() { clearInterval(bingoTimer); const box = MN.$('#bingo'); if (box) { box.hidden = true; box.innerHTML = ''; } document.body.classList.remove('no-scroll'); }
@@ -795,6 +851,36 @@
   }
 
   // ---------------------------------------------------------- juego del cronómetro
+  // 🤝 Dilema: primero se explica (con las cifras de verdad) y luego se elige, para que nadie vote a ciegas
+  async function playDilemma(ev) {
+    const mine = MN.me(); if (!mine || phase(ev) !== 'choosing') return;
+    const pair = dilemmaPairs(ev).find((p) => p.includes(mine.id)); if (!pair) return;
+    const partner = pair[0] === mine.id ? pair[1] : pair[0];
+    const pn = partner === BANK ? '🎩 la Banca' : MN.who(partner);
+    const s = set(); const C = Number(s.dilemmaCoop) || 10; const T = Number(s.dilemmaTemptation) || 20;
+    const L = Number(s.dilemmaSucker) || 10; const P = Number(s.dilemmaPunish) || 5;
+    const ch = myChoice(ev, mine.id);
+    const res = MN.modal(`<div class="modal-icon">🤝🔪</div><p class="modal-text">Dilema del prisionero</p>
+      <p class="center">Tu pareja es ${pn}. Cada uno elige <b>en secreto</b>: cooperar o traicionar. Nadie sabe lo que ha elegido el otro hasta el final.</p>
+      <ul class="dl-rules">
+        <li><span>🤝🤝</span><div>Si <b>cooperáis los dos</b>: <b class="up">+${C}</b> cada uno (lo paga la Banca).</div></li>
+        <li><span>🔪🤝</span><div>Si <b>tú traicionas</b> y tu pareja coopera: tú <b class="up">+${T}</b>, tu pareja <b class="down">−${L}</b>.</div></li>
+        <li><span>🤝🔪</span><div>Si <b>tú cooperas</b> y tu pareja traiciona: tú <b class="down">−${L}</b>, tu pareja <b class="up">+${T}</b>.</div></li>
+        <li><span>🔪🔪</span><div>Si <b>traicionáis los dos</b>: <b class="down">−${P}</b> cada uno.</div></li>
+      </ul>
+      <p class="hint center">A los dos os conviene cooperar… pero traicionar tienta. Si no eliges, cuenta como cooperar. Puedes cambiar de idea hasta que se revele.</p>
+      <input type="hidden" name="choice" value="">
+      <div class="dl-choose">
+        <button type="button" class="dl-opt coop ${ch === 'coop' ? 'on' : ''}" data-dl="coop">🤝<b>Cooperar</b></button>
+        <button type="button" class="dl-opt betray ${ch === 'betray' ? 'on' : ''}" data-dl="betray">🔪<b>Traicionar</b></button>
+      </div>`, 'Elegir', 'Ahora no');
+    MN.$$('#modal-body [data-dl]').forEach((btn) => { btn.onclick = () => { MN.$('#modal-body [name="choice"]').value = btn.dataset.dl; MN.$('#modal-form').requestSubmit(); }; });
+    const out = await res;
+    if (!out || !out.choice || phase(ev) !== 'choosing') return;
+    await MN.act(() => Store.put('entries', { id: `dc_${ev.id}_${mine.id}`, eventId: ev.id, kind: 'choice', player: mine.id, choice: out.choice, ts: Date.now() }),
+      out.choice === 'coop' ? '🤝 Has elegido cooperar. Ojalá tu pareja también…' : '🔪 Has elegido traicionar. Muajaja.');
+  }
+
   function openStopwatch(ev) {
     const mine = MN.me(); const entry = mySignup(ev, mine.id);
     if (!entry || entry.attemptMs != null) return;
@@ -811,18 +897,19 @@
     box.hidden = false; document.body.classList.add('no-scroll');
     box.innerHTML = `<div class="sw-inner">
       <div class="sw-title">${title}</div>${sub ? `<div class="sw-sub">${sub}</div>` : ''}
-      <p class="sw-help">Pulsa <b>EMPEZAR</b> y para el reloj cuando creas que han pasado <b>${target},00 segundos</b>.<br>A los 3 segundos el número se oculta. <b>Solo tienes un intento.</b></p>
-      <div class="sw-display" id="sw-display">0,00</div>
+      <p class="sw-help">Pulsa <b>EMPEZAR</b>: el reloj baja desde <b>${target},00</b>. Páralo justo en <b>0,00</b>.<br>A los 3 segundos el número se oculta. <b>Solo tienes un intento.</b></p>
+      <div class="sw-display" id="sw-display">${secs(target * 1000)}</div>
       <button type="button" class="sw-btn" id="sw-btn">EMPEZAR</button>
       <button type="button" class="link" id="sw-close">Ahora no</button></div>`;
     let t0 = null; let timer = null;
     const disp = MN.$('#sw-display'); const btn = MN.$('#sw-btn');
+    const left = (ms) => { const r = target * 1000 - ms; return (r < 0 ? '−' : '') + secs(Math.abs(r)); };
     const loop = () => {
       const ms = performance.now() - t0;
       // Entre 1,5 y 3 s el número se va desvaneciendo; luego aparece "??,??" poco a poco
       if (ms < 3000) {
         const k = Math.max(0, Math.min(1, (ms - 1500) / 1500));
-        disp.textContent = secs(ms);
+        disp.textContent = left(ms);
         disp.style.opacity = String(1 - k * k * 0.95); disp.style.filter = `blur(${(k * 6).toFixed(1)}px)`;
       } else {
         const k = Math.min(1, (ms - 3000) / 700);
@@ -839,9 +926,9 @@
       const ms = Math.round(performance.now() - t0);
       clearInterval(timer);
       btn.disabled = true;
-      disp.classList.remove('hidden-time'); disp.style.opacity = ''; disp.style.filter = ''; disp.textContent = secs(ms);
+      disp.classList.remove('hidden-time'); disp.style.opacity = ''; disp.style.filter = ''; disp.textContent = left(ms);
       const diff = Math.abs(ms - target * 1000);
-      MN.$('.sw-help').innerHTML = `Has parado en <b>${secs(ms)} s</b> (a ${secs(diff)} s del objetivo).<br>${diff < 100 ? '🎯 ¡Brutal!' : diff < 300 ? '👏 Muy bien' : diff < 1000 ? '😬 Regular…' : '🙈 Uf…'} ${after}`;
+      MN.$('.sw-help').innerHTML = `Has parado en <b>${left(ms)} s</b> (${diff < 5 ? '¡clavado!' : ms < target * 1000 ? 'te adelantaste' : `te pasaste por ${secs(diff)} s`}).<br>${diff < 100 ? '🎯 ¡Brutal!' : diff < 300 ? '👏 Muy bien' : diff < 1000 ? '😬 Regular…' : '🙈 Uf…'} ${after}`;
       await save(ms);
       btn.hidden = true; MN.$('#sw-close').hidden = false; MN.$('#sw-close').textContent = 'Cerrar';
     };
@@ -886,6 +973,7 @@
         }), '🎱 Cartón comprado. ¡Suerte!');
       }
       if (b.dataset.evact === 'bwatch') watchBingo(ev);
+      if (b.dataset.evact === 'dlplay') return playDilemma(ev);
       if (b.dataset.evact === 'coop' || b.dataset.evact === 'betray') {
         if (phase(ev) !== 'choosing') return;
         await MN.act(() => Store.put('entries', { id: `dc_${ev.id}_${mine.id}`, eventId: ev.id, kind: 'choice', player: mine.id, choice: b.dataset.evact, ts: now }),
@@ -939,7 +1027,7 @@
       document.addEventListener('click', (e) => { if (e.target.closest('[data-bingo="close"]')) closeBingo(); });
       MN.registerTx('vote', { line: (t) => ({ icon: '🕶️', text: 'Alguien compra un voto secreto en el evento fascista', sub: `${t.amount} fichas a la Banca` }) });
       MN.registerTx('plebiscite', { line: (t) => ({ icon: '🎖️', text: `${MN.who(t.winner)} gana el evento fascista y cobra <b>${t.pot}</b> fichas de tributo`, sub: `${t.votes} votos` }) });
-      MN.registerTx('stopwatch', { line: (t) => ({ icon: '⏱️', text: `${MN.who(t.winner)} gana el cronómetro global con ${secs(t.ms)} s y se lleva <b>${t.pot}</b> fichas`, sub: `Entrada: ${t.buyIn} fichas por cabeza` }) });
+      MN.registerTx('stopwatch', { line: (t) => ({ icon: '⏱️', text: `${MN.who(t.winner)} gana el cronómetro global parando en ${MN.swSecs(t.ms)} s y se lleva <b>${t.pot}</b> fichas`, sub: `Entrada: ${t.buyIn} fichas por cabeza` }) });
 
       document.addEventListener('click', onClick);
       document.addEventListener('change', (e) => { const sl = e.target.closest('.pv-sel'); if (sl) pvChoice[sl.dataset.ev] = sl.value; });

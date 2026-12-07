@@ -125,7 +125,7 @@
     const mine = MN.me(); const iWon = mine && duel.winner === mine.id; const iLost = mine && duel.loser === mine.id;
     box.innerHTML = `<div class="show-inner stopwatch-show">
       <div class="show-title">⏱️ DUELO DE CRONÓMETRO</div>
-      <div class="show-kicker">Objetivo: ${fmt(target)} s · ${duel.amount} fichas</div>
+      <div class="show-kicker">Cuenta atrás desde ${fmt(target)}: gana quien pare más cerca de 0,00 · ${duel.amount} fichas</div>
       <ol class="sw-reveal" id="sw-reveal"></ol>
       <div class="show-big" id="sw-duel-out"></div>
       ${withSlot ? '<button type="button" class="btn primary show-close" id="sw-duel-next" hidden>🎰 Seguir</button>' : closeBtn}</div>`;
@@ -133,7 +133,7 @@
     [duel.loser, duel.winner].forEach((id, k) => setTimeout(() => {
       const won = id === duel.winner; const ms = duel.sw[id];
       MN.$('#sw-reveal').insertAdjacentHTML('afterbegin', `<li class="${won ? 'winner' : ''}"><span>${won ? '🏆' : '😵'}</span>
-        <span>${MN.esc(name(id))}</span><b>${fmt(ms)} s</b><span class="muted small">±${fmt(Math.abs(ms - target))}</span></li>`);
+        <span>${MN.esc(name(id))}</span><b>${MN.swSecs(ms)} s</b><span class="muted small">±${fmt(Math.abs(ms - target))}</span></li>`);
       sfx(won ? 'win' : 'tick');
     }, k * 1100));
     await sleep(1500);
@@ -518,14 +518,14 @@
     const list = r.ranking.slice().reverse(); // del peor al mejor
     box.innerHTML = `<div class="show-inner stopwatch-show">
       <div class="show-title">⏱️ CRONÓMETRO GLOBAL</div>
-      <div class="show-kicker">Objetivo: ${MN.S.settings.stopwatchTarget},00 s · bote ${r.pot} fichas</div>
+      <div class="show-kicker">Cuenta atrás desde ${MN.S.settings.stopwatchTarget},00: gana quien pare más cerca de 0,00 · bote ${r.pot} fichas</div>
       <ol class="sw-reveal" id="sw-reveal"></ol>${closeBtn}</div>`;
     sfx('drum'); await sleep(900);
     for (let k = 0; k < list.length; k++) {
       const x = list[k]; const last = k === list.length - 1;
       if (last) { await sleep(900); sfx('drum'); await sleep(900); }
       MN.$('#sw-reveal').insertAdjacentHTML('afterbegin', `<li class="${last ? 'winner' : ''}"><span>${last ? '🏆' : list.length - k}</span>
-        <span>${MN.esc(name(x.player))}</span><b>${(x.ms / 1000).toFixed(2).replace('.', ',')} s</b><span class="muted small">±${(x.diff / 1000).toFixed(2).replace('.', ',')}</span></li>`);
+        <span>${MN.esc(name(x.player))}</span><b>${MN.swSecs(x.ms)} s</b><span class="muted small">±${(x.diff / 1000).toFixed(2).replace('.', ',')}</span></li>`);
       sfx(last ? 'win' : 'tick'); await sleep(650);
     }
     boom({ count: 220 });
