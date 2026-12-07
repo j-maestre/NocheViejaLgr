@@ -315,6 +315,34 @@
     if (auto) autoNext = setInterval(() => { if (box.hidden || i >= slides.length - 1) return clearInterval(autoNext); i++; show(); }, 7000);
   }
 
+  // ⏳ ¡No va más!: los últimos 10 segundos antes del cierre, a pantalla completa (también en la TV).
+  // La ceremonia espera a que acabe (FINALE_DELAY después del cierre).
+  const FINALE_DELAY = 2800;
+  let finalShown = null; let finalTimer = null;
+  function finalCountdown() {
+    const box = MN.$('#final-cd'); if (!box || !MN.S) return;
+    const ms = MN.endTs() - Date.now();
+    if (ms > 10500 || ms < -FINALE_DELAY) {
+      box.hidden = true; box.innerHTML = ''; finalShown = null;
+      if (finalTimer && ms < -FINALE_DELAY) { clearInterval(finalTimer); finalTimer = null; }
+      return;
+    }
+    if (document.visibilityState !== 'visible') return;
+    const n = Math.max(0, Math.ceil(ms / 1000));
+    if (n === finalShown) return;
+    finalShown = n; box.hidden = false;
+    if (n > 0) {
+      box.className = 'final-cd' + (n <= 3 ? ' hot' : '');
+      box.innerHTML = `<div class="fcd-label">La mesa cierra en</div><div class="fcd-num">${n}</div><div class="fcd-label">Últimas apuestas…</div>`;
+      if (MN.fx) MN.fx.play(n <= 3 ? 'stomp' : 'count');
+    } else {
+      box.className = 'final-cd out';
+      box.innerHTML = '<div class="fcd-out">¡NO VA MÁS!</div><div class="fcd-label">Se acabaron las apuestas</div>';
+      if (MN.fx) { MN.fx.play('go'); MN.fx.confetti({ count: 260 }); }
+    }
+  }
+  const finalePending = () => MN.S && Date.now() >= MN.endTs() + FINALE_DELAY;
+
   // Al cerrar la mesa: ceremonia y, después, el resumen (una vez por móvil)
   const seenKey = () => `mn_wrapped_${(window.MN_CONFIG || {}).gameId}_${MN.endTs()}`;
   let autoTimer = null;
@@ -347,14 +375,16 @@
     },
     tick() {
       if (isTV()) tickTV();
+      // En los últimos segundos se mira cada décima (el tic general va de segundo en segundo y se saltaría números)
+      if (MN.S && !finalTimer) { const ms = MN.endTs() - Date.now(); if (ms < 12000 && ms > -FINALE_DELAY) finalTimer = setInterval(finalCountdown, 100); }
       // En la TV, la ceremonia empieza sola al cerrar la mesa
       // En la tele: ceremonia, porra y resumen del grupo, todo seguido y sin tocar nada
-      if (isTV() && MN.S && MN.ended() && !ceremonyShown) {
+      if (isTV() && finalePending() && !ceremonyShown) {
         ceremonyShown = true; ceremony();
         setTimeout(() => wrapped('group', true), porra() ? 26000 : 13000);
       }
       // En los móviles, la ceremonia y el resumen salen solos al cerrar la mesa
-      if (!isTV() && !ceremonyShown && MN.S && MN.ended() && MN.me() && MN.S.players.length && MN.$('#ceremony').hidden) { ceremonyShown = true; autoFinale(); }
+      if (!isTV() && !ceremonyShown && finalePending() && MN.me() && MN.S.players.length && MN.$('#ceremony').hidden) { ceremonyShown = true; autoFinale(); }
     },
     hidesWelcome: () => isTV(),
   };

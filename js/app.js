@@ -12,6 +12,20 @@
   const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
   const lines = (txt) => txt.split('\n').map((l) => l.trim()).filter(Boolean);
 
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Cifra que sube o baja contando hasta el valor nuevo
+  function countUp(el, from, to, ms = 800) {
+    if (!el) return;
+    if (from == null || from === to || reducedMotion()) { el.textContent = to; return; }
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms); const e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e);
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    el.textContent = from; requestAnimationFrame(step);
+  }
+
   const EMOJIS = ['🦊', '🐺', '🦁', '🐯', '🐸', '🐙', '🦈', '🐍', '🦉', '🐗', '🦝', '🐻', '🐼', '🐲', '🤠', '🧛', '🥷', '🎩', '🦄', '🐓'];
   const MEDALS = ['🥇', '🥈', '🥉'];
   const randomEmoji = () => EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
@@ -478,7 +492,7 @@
     $$('.tabs button, #me-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
     if (v === 'banca' && isAdmin()) fillSettingsForm();
     if (v === 'perfil') { fillProfileForm(); if (S) renderProfile(); }
-    if (v === 'ranking' && S && S.players.length) renderRankChart(balances());
+    if (v === 'ranking' && S && S.players.length) renderRanking();
     try { localStorage.setItem('mn_view', v); } catch (e) { /* nada */ }
     window.scrollTo(0, 0);
   }
@@ -515,6 +529,10 @@
     }
 
     const ach = achievements();
+    // Las animaciones solo cuentan si se ven: si estabas en otra pestaña, las verás al volver al ranking
+    const onScreen = view === 'ranking' && document.visibilityState === 'visible';
+    const before = {};
+    if (onScreen) $$('#ranking-list .rank-row').forEach((li) => { before[li.dataset.pid] = li.getBoundingClientRect().top; });
     let pos = 0; let lastBal = null;
     $('#ranking-list').innerHTML = sorted.map((p, i) => {
       const st = playerStats(p.id);
@@ -525,7 +543,7 @@
       const prev = prevBal[p.id];
       const flash = prev === undefined || prev === bal[p.id] ? '' : (bal[p.id] > prev ? 'flash-up' : 'flash-down');
       return `
-        <li class="rank-row pos-${pos + 1} ${bal[p.id] <= 0 ? 'broke' : ''} ${mine && mine.id === p.id ? 'is-me' : ''} ${onFire && !mask ? 'on-fire' : ''} ${mask ? 'masked' : ''}">
+        <li data-pid="${esc(p.id)}" class="rank-row pos-${pos + 1} ${bal[p.id] <= 0 ? 'broke' : ''} ${mine && mine.id === p.id ? 'is-me' : ''} ${onFire && !mask ? 'on-fire' : ''} ${mask ? 'masked' : ''}">
           <div class="pos">${pos < 3 ? MEDALS[pos] : '#' + (pos + 1)}</div>
           <div class="avatar">${mask ? mask.icon : face(p)}</div>
           ${mask ? `<div class="info"><div class="name">${mask.name} ${mine && mine.id === p.id ? '<span class="tag me-tag">TÚ</span>' : ''}</div><div class="sub">Identidad protegida por el Partido</div></div>` : `
@@ -539,7 +557,26 @@
           </div>
         </li>`;
     }).join('');
-    prevBal = bal;
+    if (onScreen) {
+      $$('#ranking-list .rank-row').forEach((li) => {
+        const id = li.dataset.pid; const prev = prevBal[id];
+        if (prev !== undefined && prev !== bal[id]) {
+          countUp($('.amount', li), prev, bal[id]);
+          const d = bal[id] - prev;
+          $('.chips', li).insertAdjacentHTML('beforeend', `<span class="chip-float ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>`);
+        }
+        // Quien cambia de puesto se desliza hasta su sitio nuevo
+        const dy = before[id] != null ? before[id] - li.getBoundingClientRect().top : 0;
+        if (Math.abs(dy) > 2 && !reducedMotion()) {
+          li.style.transition = 'none'; li.style.transform = `translateY(${dy}px)`; li.style.zIndex = 2;
+          void li.offsetHeight;
+          li.style.transition = 'transform .7s cubic-bezier(.2,.8,.2,1)'; li.style.transform = '';
+          setTimeout(() => { li.style.zIndex = ''; li.style.transition = ''; }, 750);
+        }
+      });
+      prevBal = bal;
+    }
+    notifyOvertakes(bal, mask);
 
     const duels = S.txs.filter((t) => t.type === 'duel' && !t.voided);
     const total = Object.values(bal).reduce((a, b) => a + b, 0);
@@ -550,6 +587,26 @@
       <div class="stat"><b>${biggest ? biggest.amount : 0}</b><span>mayor golpe${biggest ? ' · ' + esc(player(biggest.winner).name) : ''}</span></div>`;
 
     renderRankChart(bal);
+  }
+
+  // ⬆️ Adelantamientos: aviso cuando subes de puesto o te quitan el podio
+  let rankBal = null;
+  function notifyOvertakes(bal, mask) {
+    const mine = me(); const old = rankBal; rankBal = Object.assign({}, bal);
+    if (!old || !mine || mask || !started() || ended() || !(mine.id in old)) return;
+    const posOf = (b, id) => 1 + S.players.filter((p) => p.id !== id && p.id in b && b[p.id] > b[id]).length;
+    const was = posOf(old, mine.id); const now = posOf(bal, mine.id);
+    if (now === was) return;
+    const others = S.players.filter((p) => p.id !== mine.id && p.id in old);
+    const names = (list) => list.map((p) => esc(p.name)).join(', ');
+    if (now < was) {
+      const passed = others.filter((p) => old[p.id] > old[mine.id] && bal[p.id] < bal[mine.id]);
+      toast(`⬆️ ¡Subes al <b>${now}.º</b> puesto!${passed.length ? ` Adelantas a ${names(passed)}` : ''}${now <= 3 ? ' ' + MEDALS[now - 1] : ''}`, 'ok');
+      if (MN.fx) MN.fx.play('coin');
+    } else if (was <= 3) {
+      const by = others.filter((p) => old[p.id] < old[mine.id] && bal[p.id] > bal[mine.id]);
+      toast(`⬇️ ${by.length ? `${names(by)} te ${by.length > 1 ? 'adelantan' : 'adelanta'}. ` : ''}Bajas al <b>${now}.º</b> puesto`, 'bad');
+    }
   }
 
   // ------------------------------------------------------------
@@ -664,7 +721,7 @@
     const cur = parseInt(bet.value, 10);
     if (max > 0 && (!cur || cur > max)) bet.value = Math.min(max, Number(S.settings.minBet) || 1);
     range.value = bet.value || 1;
-    range.disabled = bet.disabled = max <= 0 || allBox.checked;
+    range.disabled = bet.disabled = max <= 0;
 
     if (winner && winner !== a && winner !== b) winner = null;
     const pick = $('#d-winner');
@@ -1121,6 +1178,17 @@
   // ============================================================
   //  RENDER: HISTORIAL
   // ============================================================
+  // Listas largas: se pintan por tandas (pintar miles de movimientos en cada cambio hacía ir el móvil a tirones)
+  const PAGE = { history: 60, profile: 30 };
+  const shown = { history: PAGE.history, profile: PAGE.profile };
+  const moreBtn = (key, left) => (left > 0 ? `<li class="feed-more"><button type="button" class="btn ghost" data-more="${key}">Ver ${Math.min(left, PAGE[key])} más <span class="muted">(quedan ${left})</span></button></li>` : '');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-more]'); if (!b) return;
+    e.stopPropagation();
+    shown[b.dataset.more] += PAGE[b.dataset.more];
+    if (b.dataset.more === 'history') renderHistory(); else renderProfile();
+  }, true);
+
   function renderHistory() {
     const f = $('#h-filter'); const fv = f.value;
     f.innerHTML = '<option value="">Todos</option>' + S.players.map((p) => `<option value="${esc(p.id)}">${esc(p.emoji)} ${esc(p.name)}</option>`).join('');
@@ -1128,7 +1196,7 @@
 
     const admin = isAdmin();
     const items = S.txs.filter((t) => !f.value || effects(t).some(([id]) => id === f.value)).reverse();
-    $('#history-list').innerHTML = items.length ? items.map((t) => txItem(t, admin)).join('')
+    $('#history-list').innerHTML = items.length ? items.slice(0, shown.history).map((t) => txItem(t, admin)).join('') + moreBtn('history', items.length - shown.history)
       : '<li class="empty">Aún no ha pasado nada. Silencio sospechoso…</li>';
   }
 
@@ -1170,6 +1238,7 @@
   // ============================================================
   //  RENDER: PERFIL
   // ============================================================
+  let pfShown = null; // fichas que se vieron por última vez en el perfil (para animar el cambio)
   function renderProfile() {
     const mine = me();
     $('#profile-none').hidden = !!mine;
@@ -1185,7 +1254,7 @@
     $('#pf-avatar').innerHTML = face(mine);
     $('#pf-name').innerHTML = esc(mine.name) + (moroso ? ' <span class="tag moroso">MOROSO</span>' : '');
     $('#pf-pos').textContent = `${pos <= 3 ? MEDALS[pos - 1] + ' ' : ''}Puesto ${pos} de ${sorted.length} · Apuesta máx.: ${maxBetFor(bal[mine.id])}`;
-    $('#pf-chips').textContent = bal[mine.id];
+    if (view === 'perfil' && document.visibilityState === 'visible') { countUp($('#pf-chips'), pfShown, bal[mine.id]); pfShown = bal[mine.id]; } else if (pfShown == null) $('#pf-chips').textContent = bal[mine.id];
 
     const st = playerStats(mine.id);
     const rival = (entry) => (entry ? `${esc(player(entry[0]).emoji)} ${esc(player(entry[0]).name)}` : '—');
@@ -1206,7 +1275,7 @@
     renderProfileChart(mine);
 
     const mineTx = S.txs.filter((t) => effects(t).some(([id]) => id === mine.id)).reverse();
-    $('#pf-history').innerHTML = mineTx.map((t) => txItem(t, false)).join('');
+    $('#pf-history').innerHTML = mineTx.slice(0, shown.profile).map((t) => txItem(t, false)).join('') + moreBtn('profile', mineTx.length - shown.profile);
   }
 
   function fillProfileForm() {
@@ -1351,6 +1420,7 @@
     $$('.local-only').forEach((el) => { el.hidden = Store.mode !== 'local'; });
     if (!admin) return;
 
+    renderPreflight();
     const mine = me();
     $('#bank-info').innerHTML = bank ? `
       <p>La Banca es ${who(bank)}. Tiene los poderes en cualquier móvil vinculado a ese jugador, sin PIN.</p>
@@ -1380,6 +1450,31 @@
           <button class="mini" data-edit="${esc(p.id)}">Editar</button>
         </span>
       </li>`).join('');
+  }
+
+  // ✈️ Revisión antes de la partida: avisa a la Banca si las fechas no son las de Nochevieja
+  // (después de probar es fácil dejarlas cambiadas y que la mesa salga cerrada o sin abrir)
+  function preflightIssues() {
+    const s = S.settings; const D = Store.DEFAULTS; const out = [];
+    const fmt = (v) => (v ? esc(new Date(v).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '—');
+    if (s.eventRehearsal) out.push('🧪 Hay un <b>ensayo de eventos</b> a medias. Restaura las fechas reales desde <b>📅 Eventos → Ensayo</b>.');
+    if (s.startDate !== D.startDate) out.push(`🗓️ La mesa abre el <b>${fmt(s.startDate)}</b> (lo normal: ${fmt(D.startDate)}).`);
+    if (s.endDate !== D.endDate) out.push(`🏁 La mesa cierra el <b>${fmt(s.endDate)}</b> (lo normal: ${fmt(D.endDate)}).${ended() ? ' <b>Ahora mismo sale CERRADA.</b>' : ''}`);
+    const pc = new Date(s.porraCloseDate || 0).getTime();
+    if (!(pc > startTs() && pc < endTs())) out.push(`🔮 La porra cierra el <b>${fmt(s.porraCloseDate)}</b>, fuera de la partida.`);
+    const demo = S.players.filter((p) => p.demo).length;
+    if (demo && Store.mode !== 'local') out.push(`🧪 Hay <b>${demo}</b> jugador${demo > 1 ? 'es' : ''} de prueba sentado${demo > 1 ? 's' : ''}.`);
+    return out;
+  }
+  function renderPreflight() {
+    const el = $('#preflight'); if (!el) return;
+    const list = preflightIssues();
+    el.hidden = !list.length;
+    if (!list.length) return;
+    const fixable = !S.settings.eventRehearsal && list.some((x) => /🗓️|🏁|🔮/.test(x));
+    el.innerHTML = `<h3>✈️ Revisión antes de la partida</h3><ul class="pf-list">${list.map((x) => `<li>${x}</li>`).join('')}</ul>
+      ${fixable ? '<button type="button" class="btn primary" id="preflight-fix">📅 Poner las fechas de Nochevieja</button>' : ''}
+      <p class="hint">Antes de pasar el enlace: <b>🧪 Pruebas → Borrar todo</b> para quitar los jugadores y movimientos de prueba (las reglas se mantienen).</p>`;
   }
 
   function fillSettingsForm() {
@@ -1588,7 +1683,7 @@
     });
 
     // --- Historial
-    $('#h-filter').addEventListener('change', renderHistory);
+    $('#h-filter').addEventListener('change', () => { shown.history = PAGE.history; renderHistory(); });
     $('#history-list').addEventListener('click', async (e) => {
       const v = e.target.closest('[data-void]'); const r = e.target.closest('[data-restore]');
       if (v && await modal('<div class="modal-icon">🗑️</div><p class="modal-text">¿Anular este movimiento? Las fichas volverán a su sitio.</p>', 'Anular')) {
@@ -1841,6 +1936,14 @@
         await Store.updatePlayer(bank.id, { deviceIds: [...new Set([...(bank.deviceIds || []), dev])] });
       }, `🎩 Vuelves a ser ${esc(bank.name)}`);
     });
+    $('#preflight').addEventListener('click', async (e) => {
+      if (!e.target.closest('#preflight-fix')) return;
+      const D = Store.DEFAULTS;
+      const ok = await modal(`<div class="modal-icon">📅</div><p class="modal-text">¿Poner las fechas de Nochevieja?</p>
+        <p class="hint center">Abre el ${esc(fmtDate(new Date(D.startDate).getTime()))}, cierra el ${esc(fmtDate(new Date(D.endDate).getTime()))}, la porra cierra el ${esc(fmtDate(new Date(D.porraCloseDate).getTime()))} y el límite de apuesta vuelve a sus tramos (10 → 20 → 30 → 50 %).</p>`, 'Poner fechas');
+      if (!ok) return;
+      act(() => Store.saveSettings(Object.assign({}, S.settings, { startDate: D.startDate, endDate: D.endDate, porraCloseDate: D.porraCloseDate, limitSchedule: D.limitSchedule })), '📅 Fechas de Nochevieja puestas');
+    });
     $('#bank-info').addEventListener('click', async (e) => {
       if (e.target.closest('#bank-claim-btn')) {
         const mine = me(); if (!mine) return;
@@ -1894,26 +1997,35 @@
       b.innerHTML = '❌ No se puede conectar con la base de datos: ' + esc(err.message || err);
     };
 
+    // Con Firebase llega un aviso por cada colección que cambia: el estado se guarda al momento,
+    // pero se pinta una sola vez por tanda (si llegan cinco cambios seguidos, un solo repintado)
+    let paintTimer = null;
+    const onState = (state) => {
+      const first = !S;
+      S = state;
+      if (first) return apply(true);
+      if (!paintTimer) paintTimer = setTimeout(() => { paintTimer = null; apply(false); }, 40);
+    };
+    function apply(first) {
+      if (first) { $('#loading').hidden = true; go(initial); if (isAdmin()) fillSettingsForm(); }
+      ensureBank();
+      renderAll();
+      notifyChallenges();
+      notifyLoans();
+      notifyPlayers();
+      MODULES.forEach((m) => { try { if (m.onState) m.onState(first); } catch (e) { console.error(e); } });
+      tick();
+      setTimeout(sweepAll, 0);
+      // Modo local y mesa vacía: sienta jugadores de prueba (solo una vez por navegador)
+      if (first && Store.mode === 'local' && !S.players.length) {
+        let seeded = false;
+        try { seeded = localStorage.getItem('mn_seeded') === '1'; localStorage.setItem('mn_seeded', '1'); } catch (e) { /* nada */ }
+        if (!seeded) seedDemo();
+      }
+    }
+
     try {
-      const mode = await Store.init((state) => {
-        const first = !S;
-        S = state;
-        if (first) { $('#loading').hidden = true; go(initial); if (isAdmin()) fillSettingsForm(); }
-        ensureBank();
-        renderAll();
-        notifyChallenges();
-        notifyLoans();
-        notifyPlayers();
-        MODULES.forEach((m) => { try { if (m.onState) m.onState(first); } catch (e) { console.error(e); } });
-        tick();
-        setTimeout(sweepAll, 0);
-        // Modo local y mesa vacía: sienta jugadores de prueba (solo una vez por navegador)
-        if (first && Store.mode === 'local' && !S.players.length) {
-          let seeded = false;
-          try { seeded = localStorage.getItem('mn_seeded') === '1'; localStorage.setItem('mn_seeded', '1'); } catch (e) { /* nada */ }
-          if (!seeded) seedDemo();
-        }
-      }, onError);
+      const mode = await Store.init(onState, onError);
       if (mode === 'local') {
         const b = $('#mode-banner');
         b.hidden = false;
@@ -1944,7 +2056,7 @@
   }, true);
   const MN = {
     get S() { return S; }, get view() { return view; },
-    $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS,
+    $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS, countUp,
     foldOpen, foldCount, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
     me, player, who, face, deviceId, isAdmin, bankId, isSpectator, setSpectator,
     balances, balancesAt, effects, sortedPlayers, playerStats, achievements, txItem, txLine,

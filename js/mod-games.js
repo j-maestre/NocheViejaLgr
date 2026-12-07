@@ -70,9 +70,17 @@
       const stage = body.querySelector('#ag-stage');
       await R.show(stage, body);
       const t0 = performance.now(); const bar = body.querySelector('#ag-bar');
-      let timer;
+      let timer; let lastSec = null;
       const picked = await new Promise((res) => {
-        const tick = () => { const k = (performance.now() - t0) / perRound; bar.style.width = `${Math.max(0, 100 - k * 100)}%`; if (R.onTick) R.onTick(Math.min(1, k)); if (k >= 1) res(-1); else timer = requestAnimationFrame(tick); };
+        const tick = () => {
+          const el = performance.now() - t0; const k = el / perRound;
+          bar.style.width = `${Math.max(0, 100 - k * 100)}%`;
+          // Últimos 3 segundos: la barra se pone roja y hace tic cada segundo
+          const left = Math.ceil((perRound - el) / 1000);
+          if (left <= 3 && left > 0) { bar.parentNode.classList.add('hurry'); if (left !== lastSec) { lastSec = left; if (MN.fx) MN.fx.play('count'); } }
+          if (R.onTick) R.onTick(Math.min(1, k));
+          if (k >= 1) res(-1); else timer = requestAnimationFrame(tick);
+        };
         timer = requestAnimationFrame(tick);
         body.querySelector('.ag-opts').addEventListener('click', (e) => { const b = e.target.closest('.ag-opt'); if (b) res(Number(b.dataset.k)); });
       });
@@ -80,8 +88,18 @@
       const ms = Math.min(perRound, performance.now() - t0); total += ms;
       const opts = body.querySelectorAll('.ag-opt');
       opts.forEach((b) => { b.disabled = true; });
+      bar.parentNode.classList.remove('hurry');
       opts[R.ok].classList.add('right');
-      if (picked === R.ok) { correct++; if (MN.fx) MN.fx.play('tick'); } else { if (picked >= 0) opts[picked].classList.add('wrong'); if (MN.fx) MN.fx.play('stop'); }
+      const floater = (el, txt, cls) => { const f = document.createElement('span'); f.className = 'ag-float ' + cls; f.textContent = txt; el.appendChild(f); };
+      if (picked === R.ok) {
+        correct++;
+        opts[R.ok].classList.add('pop'); floater(opts[R.ok], '+1', 'ok');
+        const rc = body.querySelector('.ag-round'); if (rc) { rc.textContent = `Ronda ${i + 1} de ${rounds.length} · ✅ ${correct}`; rc.classList.add('bump'); }
+        if (MN.fx) MN.fx.play('right');
+      } else {
+        if (picked >= 0) { opts[picked].classList.add('wrong', 'shake'); floater(opts[picked], '✗', 'bad'); } else floater(body.querySelector('.ag-opts'), '⏰ ¡Tiempo!', 'bad');
+        if (MN.fx) MN.fx.play('wrong');
+      }
       if (R.reveal) R.reveal(stage);
       if (R.stop) R.stop();
       if (progress) progress({ round: i + 1, correct, total });

@@ -147,6 +147,16 @@ h1 {
 .delta.down { color: var(--red); }
 .flash-up { animation: flashUp 1.4s ease-out; }
 .flash-down { animation: flashDown 1.4s ease-out; }
+.rank-row { position: relative; will-change: transform; }
+.chips { position: relative; }
+/* +12 / −12 que sale de la cifra cuando cambia */
+.chip-float { position: absolute; right: 4px; top: -4px; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 24px; pointer-events: none;
+  animation: chipFloat 1.6s ease-out forwards; text-shadow: 0 2px 6px rgba(0, 0, 0, .7); }
+.chip-float.up { color: var(--neon); } .chip-float.down { color: var(--red); }
+@keyframes chipFloat { 0% { opacity: 0; transform: translateY(6px) scale(.7); } 15% { opacity: 1; transform: translateY(-6px) scale(1.15); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .chip-float { display: none; } }
+.feed-more { list-style: none; padding: 6px 0; }
+.feed-more .btn { width: 100%; }
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
 .stat {
@@ -758,6 +768,53 @@ body.tv-mode > .top, body.tv-mode > main, body.tv-mode > .tabs, body.tv-mode > .
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
   animation: lights 1.2s linear infinite; }
 @keyframes lights { to { transform: rotate(14deg); } }
+/* ⏳ ¡No va más! */
+.final-cd { position: fixed; inset: 0; z-index: 95; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center;
+  background: radial-gradient(circle at 50% 45%, rgba(60, 8, 16, .94), rgba(0, 0, 0, .97) 70%); animation: fade .25s; pointer-events: none; }
+.final-cd .fcd-label { color: var(--muted); font-size: 16px; letter-spacing: 3px; text-transform: uppercase; font-weight: 700; }
+.final-cd .fcd-num { font-family: 'Bebas Neue', Impact, sans-serif; font-size: min(52vw, 260px); line-height: .9; color: var(--gold);
+  text-shadow: 0 0 50px rgba(245, 197, 66, .7); animation: fcdBeat 1s cubic-bezier(.2, 1.4, .4, 1); }
+.final-cd.hot .fcd-num { color: var(--red); text-shadow: 0 0 60px rgba(255, 77, 109, .9); }
+.final-cd.out .fcd-out { font-family: 'Bebas Neue', Impact, sans-serif; font-size: min(20vw, 120px); line-height: 1; color: var(--gold); letter-spacing: 3px;
+  text-shadow: 0 0 60px rgba(245, 197, 66, .9); animation: stingerIn .6s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes fcdBeat { 0% { transform: scale(1.8); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1); } }
+.preflight { border-color: rgba(245, 197, 66, .6); }
+.preflight .pf-list { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+/* Palanca, frenada de cada rodillo y suspense del tercero */
+.slot-row { width: 100%; display: flex; align-items: center; gap: 8px; }
+.slot-row .slot-machine { flex: 1; cursor: pointer; }
+.slot-lever { position: relative; flex: 0 0 34px; height: calc(var(--sym-h) + 60px); border: 0; background: none; padding: 0; cursor: pointer; }
+.slot-lever::before { content: ''; position: absolute; left: 50%; bottom: 8px; width: 8px; height: 62%; margin-left: -4px; border-radius: 4px;
+  background: linear-gradient(90deg, #888, #eee, #888); transform-origin: 50% 100%; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+.slot-lever i { position: absolute; left: 50%; top: 10%; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a8a, #d0102a 60%, #6a0010); box-shadow: 0 0 14px rgba(255, 60, 80, .6); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+.slot-lever::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 16px; border-radius: 8px; background: linear-gradient(180deg, #f5c542, #8a6a10); }
+.slot-lever:not(.pulled) i { animation: leverWiggle 1.4s ease-in-out infinite; }
+.slot-lever.pulled::before { transform: scaleY(-.35); }
+.slot-lever.pulled i { transform: translateY(calc(var(--sym-h) * .95)); }
+@keyframes leverWiggle { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(10px); } 90% { transform: translateY(-3px); } }
+.slot-hint { min-height: 20px; font-size: 14px; font-weight: 700; color: var(--gold); animation: pulse 1.2s infinite; }
+.reel.stopped { animation: reelStop .28s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes reelStop { 0% { transform: translateY(5px); } 100% { transform: none; } }
+.reel.anticipation:not(.stopped) { box-shadow: 0 0 0 3px var(--gold), 0 0 28px rgba(245, 197, 66, .9), inset 0 6px 12px rgba(0,0,0,.35); animation: pulse .35s infinite; }
+.slot-machine.anticipation .slot-lights { animation-duration: .25s; }
+.slot-machine.win-jackpot, .slot-machine.win-double { animation: machineWin .5s ease-in-out 3; }
+@keyframes machineWin { 50% { transform: scale(1.04); box-shadow: 0 0 70px rgba(245, 197, 66, .9), inset 0 0 30px rgba(0,0,0,.6); } }
+/* Victoria / derrota antes de la tragaperras */
+.stinger .st-faces { display: flex; align-items: center; gap: 14px; font-size: 54px; }
+.stinger .st-face { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.06); overflow: hidden; transition: transform .3s; }
+.stinger .st-face .face { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.stinger .st-face.big { transform: scale(1.25); box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(245, 197, 66, .6); }
+.stinger.lose .st-face.big { box-shadow: 0 0 0 3px var(--red), 0 0 30px rgba(255, 77, 109, .5); }
+.stinger .st-vs { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 24px; color: var(--muted); }
+.stinger .st-title { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 58px; letter-spacing: 3px; line-height: 1; animation: stingerIn .5s cubic-bezier(.2, 1.6, .4, 1); }
+.stinger.win .st-title { color: var(--gold); text-shadow: 0 0 30px rgba(245, 197, 66, .7); }
+.stinger.lose .st-title { color: var(--red); text-shadow: 0 0 30px rgba(255, 77, 109, .6); animation: stingerIn .5s cubic-bezier(.2, 1.6, .4, 1), agShake .45s .5s; }
+.stinger .st-amount { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 46px; animation: stingerIn .5s .25s both cubic-bezier(.2, 1.6, .4, 1); }
+.stinger.win .st-amount { color: var(--neon); } .stinger.lose .st-amount { color: var(--red); }
+.stinger .st-amount span { font-size: 20px; color: var(--muted); }
+.stinger .st-marks { font-size: 15px; font-weight: 700; }
+@keyframes stingerIn { from { opacity: 0; transform: scale(2.2); } to { opacity: 1; transform: none; } }
 .reel { height: var(--sym-h); overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #ddd, #fff 30%, #fff 70%, #ccc); box-shadow: inset 0 6px 12px rgba(0,0,0,.35), inset 0 -6px 12px rgba(0,0,0,.35); }
 .reel-strip { will-change: transform; }
 .sym { height: var(--sym-h); display: grid; place-items: center; font-size: 52px; }
@@ -1103,6 +1160,21 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .ag-opt { width: 100%; min-height: 54px; white-space: normal; line-height: 1.2; font-size: 15px; padding: 8px; }
 .ag-opt.right { background: rgba(57, 255, 136, .25); border-color: var(--neon); color: #fff; }
 .ag-opt.wrong { background: rgba(255, 77, 109, .25); border-color: var(--red); color: #fff; }
+/* Al responder se desactivan los botones: la correcta y la tuya se siguen viendo enteras */
+.ag-opt { position: relative; }
+.ag-opt.right:disabled, .ag-opt.wrong:disabled { opacity: 1; }
+.ag-opt.right { box-shadow: 0 0 18px rgba(57, 255, 136, .45); }
+.ag-opt.pop { animation: agPop .35s cubic-bezier(.3, 1.6, .5, 1); }
+.ag-opt.shake { animation: agShake .4s; }
+.ag-float { position: absolute; left: 50%; top: 0; transform: translate(-50%, 0); font-weight: 900; font-size: 22px; pointer-events: none; animation: agFloat .9s ease-out forwards; text-shadow: 0 2px 8px rgba(0, 0, 0, .6); white-space: nowrap; }
+.ag-float.ok { color: var(--neon); }
+.ag-float.bad { color: var(--red); }
+.ag-opts { position: relative; }
+.ag-timer.hurry #ag-bar { background: var(--red) !important; animation: pulse .5s infinite; }
+.ag-round.bump { animation: bump .45s; display: inline-block; }
+@keyframes agPop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes agShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+@keyframes agFloat { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -18px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -48px) scale(1); } }
 .ag-score { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 34px; color: var(--neon); line-height: 1.1; }
 .poke { width: 200px; height: 200px; object-fit: contain; transition: filter .5s; }
 .poke.sil { filter: brightness(0) drop-shadow(0 0 2px rgba(255,255,255,.6)); }

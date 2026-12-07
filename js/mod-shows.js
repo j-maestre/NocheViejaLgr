@@ -174,38 +174,108 @@
     await new Promise((resolve) => { const tm = setTimeout(resolve, 12000); next.onclick = () => { clearTimeout(tm); resolve(); }; });
   }
 
+  // ---------------------------------------------------------- 🏆 golpe de efecto antes de la tragaperras (duelos míos)
+  async function duelStinger(box, d) {
+    const mine = MN.me(); const won = d.winner === mine.id; const rival = won ? d.loser : d.winner;
+    const marks = d.ag ? `<div class="st-marks">${MN.esc(d.ag[mine.id] || '')} <span class="muted">contra</span> ${MN.esc(d.ag[rival] || '')}</div>` : '';
+    box.innerHTML = `<div class="show-inner stinger ${won ? 'win' : 'lose'}">
+      <div class="st-faces"><span class="st-face ${won ? 'big' : ''}">${MN.face(MN.player(mine.id))}</span><span class="st-vs">VS</span><span class="st-face ${won ? '' : 'big'}">${MN.face(MN.player(rival))}</span></div>
+      <div class="st-title">${won ? '🏆 ¡VICTORIA!' : '😵 DERROTA'}</div>
+      <div class="st-amount">${won ? '+' : '−'}${d.amount} <span>fichas</span></div>
+      <div class="show-kicker">${MN.esc(d.game)} · contra ${MN.esc(name(rival))}</div>${marks}</div>`;
+    if (won) { sfx('win'); boom({ count: 140 }); } else sfx('lose');
+    await sleep(won ? 2200 : 2000);
+  }
+
   // ---------------------------------------------------------- 🎰 tragaperras
+  // Tiras tú de la palanca (en la TV y para los que apostaron, gira sola). Tocar la máquina mientras
+  // gira para el siguiente rodillo. Si los dos primeros coinciden, el tercero tarda más (suspense), y
+  // cuando no toca nada a veces se queda a un símbolo del premio.
+  const PRIZE_SYMS = OUTCOMES.filter((o) => o.sym).map((o) => o.sym);
   async function slotShow(box, duel) {
     if (duel.sw) await swDuelStage(box, duel, true);
     if (isTable(duel)) await tableStage(box, duel, true);
+    const mine = MN.me(); const mineIn = !isTV() && mine && involved(duel, mine.id);
+    if (mineIn && !duel.sw && !isTable(duel) && duel.type === 'duel') await duelStinger(box, duel);
     const o = outcomeOf(duel);
-    const syms = o.sym ? [o.sym, o.sym, o.sym] : (() => { const s = MN.shuffle(FILLER.slice()); return [s[0], s[1], s[2]]; })();
-    const strip = (target) => Array.from({ length: 24 }, () => FILLER[Math.floor(Math.random() * FILLER.length)]).concat([target]);
+    const h = Math.abs(MN.hash('near' + duel.id));
+    const near = o.id === 'nothing' && h % 100 < 65;
+    const tease = PRIZE_SYMS[h % PRIZE_SYMS.length];
+    const fill = MN.shuffle(FILLER.slice());
+    const syms = o.sym ? [o.sym, o.sym, o.sym] : near ? [tease, tease, fill[0]] : [fill[0], fill[1], fill[2]];
+    const anticipate = syms[0] === syms[1];
+    const N = 24;
+    const strip = (target, i) => {
+      const s = Array.from({ length: N }, () => FILLER[Math.floor(Math.random() * FILLER.length)]).concat([target]);
+      if (near && i === 2) s[N - 1] = tease; // el premio pasa justo antes de pararse
+      return s;
+    };
+    const manual = mineIn;
     box.innerHTML = `<div class="show-inner slot-show">
       <div class="show-kicker">${isTable(duel) ? `Mesa de ${MN.esc(duel.game)} · bote ${duel.pot}` : `${MN.esc(duel.game)} · ${MN.esc(name(duel.winner))} gana ${duel.amount}`}</div>
       <div class="slot-title">🎰 ¿Modificador?</div>
-      <div class="slot-machine"><div class="slot-lights"></div>
-        ${syms.map((s, i) => `<div class="reel"><div class="reel-strip" id="reel${i}">${strip(s).map((x) => `<div class="sym">${x}</div>`).join('')}</div></div>`).join('')}
-      </div>
+      <div class="slot-row"><div class="slot-machine" id="slot-machine"><div class="slot-lights"></div>
+        ${syms.map((s, i) => `<div class="reel" id="reelw${i}"><div class="reel-strip" id="reel${i}">${strip(s, i).map((x) => `<div class="sym">${x}</div>`).join('')}</div></div>`).join('')}
+      </div><button type="button" class="slot-lever" id="slot-lever" aria-label="Tirar de la palanca"><i></i></button></div>
+      <div class="slot-hint" id="slot-hint">${manual ? '👆 ¡Tira de la palanca!' : ''}</div>
       <div class="slot-result" id="slot-result"></div>
       ${closeBtn}</div>`;
-    await sleep(50);
+    const lever = MN.$('#slot-lever'); const machine = MN.$('#slot-machine'); const hint = MN.$('#slot-hint');
+    // Esperar a que tire (o que gire sola a los 10 s, para no atascar la cola de animaciones)
+    await new Promise((resolve) => {
+      if (!manual) return setTimeout(resolve, 500);
+      const t = setTimeout(resolve, 10000);
+      const go = () => { clearTimeout(t); resolve(); };
+      lever.onclick = go; machine.onclick = go;
+    });
+    lever.onclick = null; machine.onclick = null;
+    lever.classList.add('pulled'); sfx('lever');
+    hint.textContent = manual ? '👆 Toca la máquina para parar' : '';
+    const final = `translateY(calc(-${N} * var(--sym-h)))`;
+    const dur = [1.5, 2.2, anticipate ? 4.2 : 2.9];
+    const stopped = [false, false, false];
+    const timers = [];
     const tickTimer = setInterval(() => sfx('tick'), 90);
+    let done;
+    const allDone = new Promise((r) => { done = r; });
+    const stopReel = (i) => {
+      if (stopped[i]) return;
+      stopped[i] = true; clearTimeout(timers[i]);
+      sfx('stop');
+      MN.$('#reelw' + i).classList.add('stopped');
+      if (i === 1 && anticipate) { MN.$('#reelw2').classList.add('anticipation'); machine.classList.add('anticipation'); sfx('swell'); }
+      if (stopped.every(Boolean)) done();
+    };
     syms.forEach((_, i) => {
       const el = MN.$('#reel' + i);
-      el.style.transition = `transform ${1.6 + i * 0.7}s cubic-bezier(.15,.85,.25,1)`;
-      el.style.transform = `translateY(calc(-${24} * var(--sym-h)))`;
-      setTimeout(() => sfx('stop'), (1.6 + i * 0.7) * 1000);
+      el.style.transition = `transform ${dur[i]}s cubic-bezier(.15,.85,.25,1)`;
+      el.style.transform = final;
+      timers[i] = setTimeout(() => stopReel(i), dur[i] * 1000);
     });
-    await sleep(1600 + 2 * 700 + 150);
-    clearInterval(tickTimer);
+    // Parar antes de tiempo: el siguiente rodillo que aún gira frena en seco
+    if (manual) machine.onclick = () => {
+      const i = stopped.indexOf(false); if (i < 0) return;
+      const el = MN.$('#reel' + i);
+      const y = new DOMMatrix(getComputedStyle(el).transform).m42;
+      el.style.transition = 'none'; el.style.transform = `translateY(${y}px)`;
+      void el.offsetHeight; // fija la posición actual antes de la frenada
+      el.style.transition = 'transform .45s cubic-bezier(.2,.9,.3,1)'; el.style.transform = final;
+      clearTimeout(timers[i]); timers[i] = setTimeout(() => stopReel(i), 450);
+    };
+    await allDone;
+    machine.onclick = null; clearInterval(tickTimer); hint.textContent = '';
+    await sleep(120);
+    machine.classList.remove('anticipation');
     // Por si la animación va con retraso (móvil lento), los rodillos quedan siempre en su símbolo final
-    syms.forEach((_, i) => { const el = MN.$('#reel' + i); el.style.transition = 'none'; el.style.transform = 'translateY(calc(-24 * var(--sym-h)))'; });
+    syms.forEach((_, i) => { const el = MN.$('#reel' + i); el.style.transition = 'none'; el.style.transform = final; });
+    if (o.sym) machine.classList.add('win-' + o.id);
     const res = MN.$('#slot-result');
-    res.innerHTML = `<div class="slot-out ${o.id}">${o.title}</div><div class="slot-text">${MN.esc(textOf(o, duel))}</div>`;
+    res.innerHTML = `<div class="slot-out ${o.id}">${near ? '¡Por un pelo! 😱' : o.title}</div><div class="slot-text">${MN.esc(textOf(o, duel))}</div>`;
     res.classList.add('shown');
-    if (o.id === 'jackpot' || o.id === 'double') { boom({ count: o.id === 'jackpot' ? 300 : 160 }); sfx('win'); }
+    if (o.id === 'jackpot') { boom({ count: 320 }); sfx('jackpot'); }
+    else if (o.id === 'double') { boom({ count: 160 }); sfx('win'); }
     else if (o.id === 'tax') sfx('lose');
+    else if (near) sfx('trombone');
     else if (o.id !== 'nothing') sfx('event');
   }
 
@@ -621,7 +691,15 @@
     init(api) {
       MN = api;
       document.addEventListener('visibilitychange', queueEventShows);
-      MN.shows = { replay: (ev) => EVENT_SHOWS[ev.type] && enqueue((box) => EVENT_SHOWS[ev.type](box, ev)) };
+      MN.shows = {
+        replay: (ev) => EVENT_SHOWS[ev.type] && enqueue((box) => EVENT_SHOWS[ev.type](box, ev)),
+        // ¿Este resultado lo va a enseñar una animación en mi móvil? (entonces el confeti lo pone ella)
+        presents: (t) => {
+          const mine = MN.me();
+          if (!mine || isTV() || t.voided || Date.now() - t.ts >= 5 * 60000 || !(t.type === 'duel' || isTable(t)) || !involved(t, mine.id)) return false;
+          return eligibleAny(t) || (t.type === 'duel' && !!t.sw) || isTable(t);
+        },
+      };
       MN.registerTx('slot', {
         line: (t) => {
           const o = OUTCOMES.find((x) => x.id === t.outcome) || OUTCOMES[0];
