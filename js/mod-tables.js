@@ -222,6 +222,7 @@
     const res = await MN.appGames.play(t.appGame, t.id, {
       deck: MN.deckNumber(t.appGame, t.createdAt || 0, t.id),
       after: 'El ganador sale cuando hayan jugado todos.',
+      stake: `<div class="ag-stake"><span class="ag-vs-face">🃏</span><div>Mesa de <b>${MN.esc(t.game)}</b> · ${t.seats.length} jugadores<br>bote de <b class="n">${t.buyIn * t.seats.length}</b> fichas</div></div>`,
       onStart: () => Store.update('tables', t.id, { ['ags_' + myId]: Date.now() }).catch(() => {}),
       resume: agStarted(t, myId) ? (t['agp_' + myId] || { round: 0 }) : null,
       onProgress: (p) => Store.update('tables', t.id, { ['agp_' + myId]: p }).catch(() => {}),

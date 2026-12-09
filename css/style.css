@@ -847,6 +847,19 @@ body.tv-mode > .top, body.tv-mode > main, body.tv-mode > .tabs, body.tv-mode > .
 .stinger.win .st-amount { color: var(--neon); } .stinger.lose .st-amount { color: var(--red); }
 .stinger .st-amount span { font-size: 20px; color: var(--muted); }
 .stinger .st-marks { font-size: 15px; font-weight: 700; }
+/* ⚔️ Resultado del duelo con suspense: marcas que aparecen una a una */
+.stinger .st-title:empty, .stinger .st-amount:empty { display: none; }
+.stinger .st-duel { display: flex; align-items: flex-start; justify-content: center; gap: 10px; width: 100%; }
+.stinger .st-side { display: grid; justify-items: center; gap: 6px; width: 140px; transition: transform .35s, filter .35s, opacity .35s; }
+.stinger .st-side .st-face { font-size: 54px; }
+.stinger .st-name { font-size: 15px; }
+.stinger .st-mark { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 21px; line-height: 1.1; letter-spacing: .5px; color: var(--muted); min-height: 26px; overflow-wrap: anywhere; }
+.stinger .st-mark.shown { color: #fff; animation: stingerIn .45s cubic-bezier(.2, 1.6, .4, 1); }
+.stinger .st-vs { margin-top: 30px; }
+.stinger .st-side.top { transform: scale(1.1); }
+.stinger .st-side.top .st-face { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(245, 197, 66, .6); }
+.stinger.lose .st-side.top .st-face { box-shadow: 0 0 0 3px var(--red), 0 0 30px rgba(255, 77, 109, .5); }
+.stinger .st-side.down { opacity: .55; filter: grayscale(.85); transform: scale(.92); }
 @keyframes stingerIn { from { opacity: 0; transform: scale(2.2); } to { opacity: 1; transform: none; } }
 .reel { height: var(--sym-h); overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #ddd, #fff 30%, #fff 70%, #ccc); box-shadow: inset 0 6px 12px rgba(0,0,0,.35), inset 0 -6px 12px rgba(0,0,0,.35); }
 .reel-strip { will-change: transform; }
@@ -1268,6 +1281,39 @@ body.hud-float .seg-3, body.hud-float .seg-4 { top: calc(env(safe-area-inset-top
 .color-sw { width: 90px; height: 90px; border-radius: 50%; border: 3px solid #fff3; }
 .color-thumb { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; }
 .small-sw { width: 40px; height: 40px; margin-top: -26px; border: 2px solid #fff; }
+/* ⏱️ Cuenta atrás antes de cada minijuego */
+.ag-cd { display: grid; place-items: center; min-height: 140px; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 120px; line-height: 1; color: #fff; text-shadow: 0 0 30px rgba(245, 197, 66, .6); }
+.ag-cd.go { color: var(--neon); font-size: 92px; text-shadow: 0 0 30px rgba(57, 255, 136, .6); }
+.ag-cd.pop { animation: agCd .6s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes agCd { from { transform: scale(1.7); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+/* ⚔️ Contra quién y cuánto hay en juego */
+.ag-stake { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(245, 197, 66, .08); border: 1px solid rgba(245, 197, 66, .35); text-align: left; font-size: 15px; line-height: 1.35; }
+.ag-vs-face { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, .06); font-size: 30px; box-shadow: 0 0 0 2px var(--red); }
+.ag-vs-face .face { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ag-stake b.n { color: var(--gold); font-size: 18px; }
+/* 🏁 Pantalla final */
+.ag-verdict { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 46px; letter-spacing: 2px; line-height: 1; animation: stingerIn .5s cubic-bezier(.2, 1.6, .4, 1); }
+.ag-verdict.t4 { color: var(--gold); text-shadow: 0 0 26px rgba(245, 197, 66, .7); }
+.ag-verdict.t3 { color: var(--neon); }
+.ag-verdict.t2 { color: #fff; }
+.ag-verdict.t1, .ag-verdict.t0 { color: var(--red); }
+.ag-verdict.t0 { animation: stingerIn .5s cubic-bezier(.2, 1.6, .4, 1), agShake .45s .5s; }
+.ag-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.ag-marks span { display: grid; justify-items: center; gap: 2px; min-width: 56px; padding: 6px 4px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); font-size: 20px; animation: agMark .4s both cubic-bezier(.2, 1.5, .4, 1); }
+.ag-marks span.ok { border-color: rgba(57, 255, 136, .45); }
+.ag-marks span.bad { border-color: rgba(255, 77, 109, .45); }
+.ag-marks small { font-size: 11px; font-weight: 700; color: var(--muted); }
+@keyframes agMark { from { opacity: 0; transform: translateY(10px) scale(.6); } }
+.ag-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.ag-best { font-weight: 900; color: var(--gold); animation: pulse 1s infinite; }
+/* 🔥 Racha de aciertos */
+.ag-round { position: relative; }
+.ag-streak { color: #ff8a3d; font-weight: 900; }
+.song-eq.wait i { animation-duration: 2s; opacity: .4; }
+/* 🐦 El marcador del Flappy salta con cada tubo */
+.fl-hud.pop { animation: flPop .35s; }
+@keyframes flPop { 40% { transform: scale(1.5); color: var(--gold); } }
+@media (prefers-reduced-motion: reduce) { .ag-cd.pop, .ag-verdict, .ag-marks span, .fl-hud.pop, .ag-best { animation: none; } }
 .fl-wrap { position: relative; width: 100%; max-width: 360px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .fl-wrap canvas { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--line); }
 .fl-hud { position: absolute; top: 10px; left: 0; right: 0; text-align: center; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 44px; color: #fff; text-shadow: 0 2px 6px #000; pointer-events: none; }

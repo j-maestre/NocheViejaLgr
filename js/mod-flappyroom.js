@@ -81,7 +81,7 @@
     const cv = body.querySelector('#fl'); const ctx = cv.getContext('2d');
     const tip = body.querySelector('#fl-tip');
     let step = 0; let offset = 0; let queued = false; let lastSend = 0;
-    const flap = (ev) => { if (ev) ev.preventDefault(); if (me.alive && Date.now() >= room.startAt) queued = true; };
+    const flap = (ev) => { if (ev) ev.preventDefault(); if (me.alive && Date.now() >= room.startAt) { queued = true; if (MN.fx) MN.fx.play('flap'); } };
     cv.addEventListener('pointerdown', flap);
     const onKey = (ev) => { if (ev.code === 'Space') flap(ev); };
     document.addEventListener('keydown', onKey);
@@ -105,22 +105,18 @@
       if (d && Date.now() - (d.at || 0) > 15000) return true;           // lleva 15 s sin dar señales: se desconectó
       return false;
     };
+    const scene = F.scene(ctx); let lastScore = 0; const hud = body.querySelector('#fl-hud');
     const draw = () => {
-      const g = ctx.createLinearGradient(0, 0, 0, FL.H); g.addColorStop(0, '#0f3b2a'); g.addColorStop(1, '#06140e');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, FL.W, FL.H);
+      const now = performance.now();
       const lead = Math.max(me.score, ...Object.values(opp).map((s) => s.b.score));
-      for (let i = Math.max(0, Math.min(me.score, lead) - 2); i < lead + 4; i++) {
-        const p = world.pipe(i); const x = p.x - offset; if (x > FL.W) break; if (x + FL.PW < -10) continue;
-        ctx.fillStyle = '#c8961c'; ctx.fillRect(x, 0, FL.PW, p.top); ctx.fillRect(x, p.top + p.gap, FL.PW, FL.H - p.top - p.gap);
-        ctx.fillStyle = '#f5c542'; ctx.fillRect(x - 3, p.top - 14, FL.PW + 6, 14); ctx.fillRect(x - 3, p.top + p.gap, FL.PW + 6, 14);
-      }
-      ctx.fillStyle = '#3a2a10'; ctx.fillRect(0, FL.H - 30, FL.W, 30);
+      scene.draw(world, offset, Math.max(0, Math.min(me.score, lead) - 2), lead + 4, now);
       Object.entries(opp).forEach(([id, s]) => {
-        s.draw(ctx, FL.BX, s.b.y, s.b.alive ? 0.6 : 0.18);
+        s.draw(ctx, FL.BX, s.b.y, s.b.alive ? 0.6 : 0.18, F.tilt(s.b));
         ctx.save(); ctx.globalAlpha = s.b.alive ? 0.9 : 0.3; ctx.font = 'bold 11px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
         ctx.fillText(`${MN.player(id).name}${s.b.alive ? '' : ' 💀'}`, FL.BX + FL.R + 6, s.b.y + 4); ctx.restore();
       });
-      drawMe(ctx, FL.BX, me.y, me.alive ? 1 : 0.3);
+      drawMe(ctx, FL.BX, me.y, me.alive ? 1 : 0.3, F.tilt(me));
+      scene.end(now);
     };
 
     // Cuenta atrás hasta la hora de salida (la misma para todos)
@@ -140,13 +136,18 @@
           acc -= 1000 / 60;
           if (!anyAlive()) break;
           while (offsets.length <= step + 1) offsets.push(offsets[offsets.length - 1] + world.speed(offsets.length - 1));
-          if (me.alive) { if (queued) flaps.push(step); F.stepBird(me, world, step, offsets[step], queued); queued = false; if (!me.alive) { send({ dead: true, score: me.score, steps: step }); if (MN.fx) MN.fx.play('stop'); } }
+          if (me.alive) { if (queued) flaps.push(step); F.stepBird(me, world, step, offsets[step], queued); queued = false; if (!me.alive) { send({ dead: true, score: me.score, steps: step }); scene.crash(); if (MN.fx) MN.fx.play('stomp'); } }
           offset = offsets[step + 1]; step++;
           // Los rivales se dibujan medio segundo por detrás: así sus toques ya han llegado y no dan saltos
           others.forEach((id) => simOther(opp[id], Math.max(0, step - LAG)));
         }
         if (me.alive && Date.now() - lastSend > 250) { lastSend = Date.now(); send(); }
-        body.querySelector('#fl-hud').textContent = me.score;
+        if (me.score !== lastScore) {
+          lastScore = me.score; hud.textContent = me.score;
+          hud.classList.remove('pop'); void hud.offsetWidth; hud.classList.add('pop');
+          if (MN.fx) MN.fx.play('coin');
+          if (me.score % 5 === 0) scene.burst();
+        }
         const vivos = (me.alive ? 1 : 0) + others.filter((id) => !isOver(id)).length;
         body.querySelector('#fr-alive').textContent = me.alive ? `${vivos} en vuelo` : `💀 Has caído · ${vivos} ${vivos === 1 ? 'sigue' : 'siguen'} en vuelo, esperando a que terminen 👀`;
         draw();

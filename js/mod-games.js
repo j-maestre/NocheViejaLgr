@@ -38,21 +38,51 @@
   function frame(title, body) { box().innerHTML = `<div class="ag-inner"><div class="ag-title">${title}</div><div class="ag-body">${body}</div></div>`; return box().querySelector('.ag-body'); }
   const waitClick = (el, sel) => new Promise((res) => { el.addEventListener('click', (e) => { const b = e.target.closest(sel); if (b) res(b); }); });
 
-  // Pantalla inicial: Empezar / Ahora no
-  let startHook = null; let resume = null; let progress = null;
-  async function intro(G, desc) {
-    if (resume) return true; // continuando un turno a medias: sin pantalla inicial
-    const body = frame(`${G.icon} ${G.name}`, `<p class="ag-desc">${desc}</p>
+  // Pantalla inicial: contra quién / Empezar / Ahora no, y cuenta atrás 3-2-1 (el reloj aún no corre)
+  let startHook = null; let resume = null; let progress = null; let stake = '';
+  async function countdown(G) {
+    const body = frame(`${G.icon} ${G.name}`, '<div class="ag-cd" id="ag-cd"></div><p class="hint center">Prepárate…</p>');
+    const el = body.querySelector('#ag-cd');
+    for (const n of ['3', '2', '1', '¡YA!']) {
+      const go = n === '¡YA!';
+      el.textContent = n; el.classList.toggle('go', go);
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      if (MN.fx) MN.fx.play(go ? 'go' : 'count');
+      await sleep(go ? 450 : 650);
+    }
+  }
+  async function intro(G, desc, o = {}) {
+    const cd = o.cd !== false;
+    // Continuando un turno a medias: sin pantalla inicial (y sin cuenta atrás si el reloj ya corría)
+    if (resume) { if (cd && !resume.deadline) await countdown(G); return true; }
+    const body = frame(`${G.icon} ${G.name}`, `${stake}<p class="ag-desc">${desc}</p>
       <p class="hint center">⚠️ Solo tienes un intento: si sales a medias, cuenta lo que lleves.</p>
       <button type="button" class="btn primary ag-go" data-ag="go">¡Empezar!</button><button type="button" class="link" data-ag="no">Ahora no</button>`);
     const b = await waitClick(body, '[data-ag]');
     if (b.dataset.ag !== 'go') return false;
     if (startHook) await startHook();
+    if (cd) await countdown(G);
     return true;
   }
-  async function outro(G, html) {
-    const body = frame(`${G.icon} ${G.name}`, `${html}<button type="button" class="btn primary" data-ag="ok">Cerrar</button>`);
-    if (MN.fx) MN.fx.play('event');
+  // 🏁 Pantalla final: titular según cómo te ha ido, aciertos ronda a ronda y sonido acorde
+  const TIERS = ['💀 Ni una…', '😬 Uf…', '👍 Nada mal', '🔥 ¡Muy bien!', '🏆 ¡PLENO!'];
+  const tierOf = (ok, n) => (ok >= n ? 4 : ok <= 0 ? 0 : ok / n >= 0.6 ? 3 : ok / n >= 0.4 ? 2 : 1);
+  async function outro(G, res, after = '') {
+    if (typeof res === 'string') res = { html: res };
+    const tier = Number.isInteger(res.tier) ? res.tier : null;
+    const title = res.title || (tier != null ? TIERS[tier] : '');
+    const marks = res.marks && res.marks.length ? `<div class="ag-marks">${res.marks.map((m, i) => `<span class="${m.ok ? 'ok' : 'bad'}" style="animation-delay:${(0.35 + i * 0.12).toFixed(2)}s">${m.ok ? '✅' : m.late ? '⏰' : '❌'}<small>${m.ok ? `${secs(m.ms)} s` : m.late ? 'tiempo' : 'fallo'}</small></span>`).join('')}</div>` : '';
+    const lines = res.lines ? `<ul class="ag-lines">${res.lines.map((l) => `<li>${MN.esc(l)}</li>`).join('')}</ul>` : '';
+    const body = frame(`${G.icon} ${G.name}`, `${title ? `<div class="ag-verdict t${tier == null ? 2 : tier}">${title}</div>` : ''}
+      ${res.html || ''}${res.extra || ''}${res.label ? `<div class="ag-score">${res.label}</div>` : ''}${marks}${lines}${res.sub || ''}
+      ${res.best ? '<div class="ag-best">🆕 ¡Tu mejor marca!</div>' : ''}
+      ${after ? `<p class="center">${after}</p>` : ''}<button type="button" class="btn primary" data-ag="ok">Cerrar</button>`);
+    if (MN.fx) {
+      if (tier === 4) { MN.fx.play('win'); MN.fx.confetti({ count: 180 }); }
+      else if (tier === 0) MN.fx.play('trombone');
+      else if (tier === 1) MN.fx.play('stop');
+      else MN.fx.play('event');
+    }
     await waitClick(body, '[data-ag]');
   }
 
@@ -61,10 +91,14 @@
   async function quizRun(G, rounds, perRound) {
     // Si se recarga a mitad, se sigue desde la ronda siguiente (la que se estaba jugando cuenta como fallada)
     let correct = (resume && resume.correct) || 0; let total = (resume && resume.total) || 0;
+    const marks = resume && Array.isArray(resume.marks) ? resume.marks.slice() : [];
+    let streak = 0; // 🔥 aciertos seguidos (solo se ve: no cambia la puntuación)
     for (let i = (resume && resume.round) || 0; i < rounds.length; i++) {
-      if (progress) await progress({ round: i + 1, correct, total: total + perRound });
+      // Si se corta a mitad de esta ronda, cuenta como «tiempo»
+      if (progress) await progress({ round: i + 1, correct, total: total + perRound, marks: marks.concat([{ ok: false, late: true, ms: perRound }]) });
       const R = rounds[i];
-      const body = frame(`${G.icon} ${G.name}`, `<div class="ag-round">Ronda ${i + 1} de ${rounds.length} · ✅ ${correct}</div>
+      const head = () => `Ronda ${i + 1} de ${rounds.length} · ✅ ${correct}${streak >= 2 ? ` · <span class="ag-streak">🔥 x${streak}</span>` : ''}`;
+      const body = frame(`${G.icon} ${G.name}`, `<div class="ag-round">${head()}</div>
         <div class="ag-stage" id="ag-stage"></div><div class="ag-timer"><i id="ag-bar"></i></div>
         <div class="ag-opts">${R.options.map((o, k) => `<button type="button" class="btn ghost ag-opt" data-k="${k}">${o}</button>`).join('')}</div>`);
       const stage = body.querySelector('#ag-stage');
@@ -92,20 +126,23 @@
       opts[R.ok].classList.add('right');
       const floater = (el, txt, cls) => { const f = document.createElement('span'); f.className = 'ag-float ' + cls; f.textContent = txt; el.appendChild(f); };
       if (picked === R.ok) {
-        correct++;
-        opts[R.ok].classList.add('pop'); floater(opts[R.ok], '+1', 'ok');
-        const rc = body.querySelector('.ag-round'); if (rc) { rc.textContent = `Ronda ${i + 1} de ${rounds.length} · ✅ ${correct}`; rc.classList.add('bump'); }
-        if (MN.fx) MN.fx.play('right');
+        correct++; streak++;
+        marks.push({ ok: true, ms: Math.round(ms) });
+        opts[R.ok].classList.add('pop'); floater(opts[R.ok], streak >= 2 ? `+1 🔥x${streak}` : '+1', 'ok');
+        const rc = body.querySelector('.ag-round'); if (rc) { rc.innerHTML = head(); rc.classList.add('bump'); }
+        if (MN.fx) { MN.fx.play('right'); if (streak >= 3) setTimeout(() => MN.fx.play('coin'), 170); }
       } else {
-        if (picked >= 0) { opts[picked].classList.add('wrong', 'shake'); floater(opts[picked], '✗', 'bad'); } else floater(body.querySelector('.ag-opts'), '⏰ ¡Tiempo!', 'bad');
+        marks.push({ ok: false, late: picked < 0, ms: Math.round(ms) });
+        const broke = streak >= 2 ? ' 💔' : ''; streak = 0;
+        if (picked >= 0) { opts[picked].classList.add('wrong', 'shake'); floater(opts[picked], '✗' + broke, 'bad'); } else floater(body.querySelector('.ag-opts'), '⏰ ¡Tiempo!' + broke, 'bad');
         if (MN.fx) MN.fx.play('wrong');
       }
       if (R.reveal) R.reveal(stage);
       if (R.stop) R.stop();
-      if (progress) progress({ round: i + 1, correct, total });
+      if (progress) progress({ round: i + 1, correct, total, marks });
       await sleep(1300);
     }
-    return { score: correct * 100000 - Math.round(total), label: `${correct}/${rounds.length} · ${secs(total)} s`, correct, total };
+    return { score: correct * 100000 - Math.round(total), label: `${correct}/${rounds.length} · ${secs(total)} s`, correct, total, marks, tier: tierOf(correct, rounds.length) };
   }
 
   // ---------------------------------------------------------- ⚫ Pokémon (1.ª generación)
@@ -223,13 +260,13 @@
     ['¿Cuál es el ingrediente principal del guacamole?', 'Aguacate', 'Tomate', 'Pimiento', 'Lima'],
     ['¿Quién es el máximo goleador de la historia del Barça?', 'Messi', 'Kubala', 'César', 'Suárez'],
     ['¿Qué serie tiene a Walter White como protagonista?', 'Breaking Bad', 'Narcos', 'Ozark', 'Los Soprano'],
-    ['¿Cuántos continentes hay (modelo más usado en España)?', '5', '6', '7', '4'],
+    ['¿Cuántos aros tiene la bandera olímpica?', '5', '4', '6', '7'],
     ['¿En qué año se celebraron los Juegos Olímpicos de Barcelona?', '1992', '1988', '1996', '1982'],
     ['¿Qué animal es Dumbo?', 'Elefante', 'Ratón', 'Jirafa', 'Hipopótamo'],
     ['¿Cuál es el país con más habitantes (2024)?', 'India', 'China', 'EE. UU.', 'Indonesia'],
     ['¿Qué se celebra el 6 de enero en España?', 'Reyes', 'Navidad', 'Año Nuevo', 'San Juan'],
     ['¿Cuántas uvas se comen en Nochevieja?', '12', '10', '7', '13'],
-    ['¿A qué hora se comen las uvas?', '00:00', '23:00', '23:59', '00:12'],
+    ['¿A qué hora empiezan las campanadas de fin de año?', '00:00', '23:00', '23:59', '00:12'],
     ['¿Desde qué reloj se retransmiten las campanadas más famosas?', 'Puerta del Sol', 'Plaza Mayor', 'Cibeles', 'Ayuntamiento de Barcelona'],
     ['¿Qué elemento químico tiene el símbolo «O»?', 'Oxígeno', 'Oro', 'Osmio', 'Oganesón'],
     ['¿Qué jugador es «La Pulga»?', 'Messi', 'Iniesta', 'Neymar', 'Pedri'],
@@ -245,8 +282,82 @@
     ['¿Qué bebida lleva el «calimocho»?', 'Vino y cola', 'Cerveza y limón', 'Ron y cola', 'Vino y gaseosa'],
     ['¿Cuántos kilómetros tiene un maratón (aprox.)?', '42', '21', '50', '35'],
     ['¿Quién canta «Bulería»?', 'David Bisbal', 'David Bustamante', 'Chenoa', 'Álex Ubago'],
-    ['¿Qué cumple años en España cada 12 de octubre?', 'Fiesta Nacional', 'Día del Trabajo', 'Constitución', 'Todos los Santos'],
+    ['¿Qué se celebra en España el 12 de octubre?', 'Fiesta Nacional', 'Día del Trabajo', 'Constitución', 'Todos los Santos'],
     ['¿Cuántos ceros tiene un millón?', '6', '5', '7', '9'],
+    // --- Nochevieja y Navidad
+    ['¿Qué se lleva puesto en Nochevieja para dar buena suerte, según la tradición?', 'Ropa interior roja', 'Calcetines verdes', 'Un sombrero azul', 'Zapatos amarillos'],
+    ['¿Qué día es Nochebuena?', '24 de diciembre', '25 de diciembre', '31 de diciembre', '6 de enero'],
+    ['¿Qué dulce es típico del día de Reyes?', 'Roscón', 'Panettone', 'Torrijas', 'Mona de Pascua'],
+    ['Si te toca el haba del roscón, ¿qué te toca hacer?', 'Pagar el roscón', 'Ser el rey', 'Pedir un deseo', 'Repartir los regalos'],
+    ['¿Qué dulce navideño es típico de Jijona?', 'Turrón', 'Mazapán', 'Polvorón', 'Mantecado'],
+    // --- Geografía
+    ['¿Qué país tiene una hoja de arce en la bandera?', 'Canadá', 'Suiza', 'Austria', 'Noruega'],
+    ['¿Capital de Portugal?', 'Lisboa', 'Oporto', 'Coímbra', 'Braga'],
+    ['¿Capital de Marruecos?', 'Rabat', 'Casablanca', 'Marrakech', 'Fez'],
+    ['¿Capital de Turquía?', 'Ankara', 'Estambul', 'Esmirna', 'Antalya'],
+    ['¿Capital de Nueva Zelanda?', 'Wellington', 'Auckland', 'Christchurch', 'Queenstown'],
+    ['¿Capital de Alemania?', 'Berlín', 'Múnich', 'Fráncfort', 'Hamburgo'],
+    ['¿Qué río pasa por Sevilla?', 'Guadalquivir', 'Guadiana', 'Tajo', 'Segura'],
+    ['¿Qué río pasa por Zaragoza?', 'Ebro', 'Duero', 'Tajo', 'Júcar'],
+    ['¿Cuántas comunidades autónomas tiene España?', '17', '15', '19', '20'],
+    ['¿En qué comunidad autónoma está Toledo?', 'Castilla-La Mancha', 'Madrid', 'Castilla y León', 'Extremadura'],
+    ['¿Cuál es la isla más grande de las Baleares?', 'Mallorca', 'Menorca', 'Ibiza', 'Formentera'],
+    ['¿Cuál es la isla más grande de Canarias?', 'Tenerife', 'Gran Canaria', 'Fuerteventura', 'Lanzarote'],
+    ['¿Qué idioma se habla en Brasil?', 'Portugués', 'Español', 'Brasileño', 'Inglés'],
+    ['¿Cuántas estrellas tiene la bandera de EE. UU.?', '50', '52', '13', '48'],
+    // --- Ciencia y naturaleza
+    ['¿Qué animal es el símbolo de WWF?', 'Panda', 'Koala', 'Tigre', 'Elefante'],
+    ['¿Qué planeta tiene los anillos más famosos?', 'Saturno', 'Júpiter', 'Urano', 'Marte'],
+    ['¿Quién formuló la teoría de la relatividad?', 'Einstein', 'Newton', 'Galileo', 'Hawking'],
+    ['¿Cuál es el símbolo químico del hierro?', 'Fe', 'Hi', 'Ir', 'He'],
+    ['¿Qué gas es el más abundante en el aire?', 'Nitrógeno', 'Oxígeno', 'CO₂', 'Argón'],
+    ['¿A cuántos grados hierve el agua a nivel del mar?', '100 °C', '90 °C', '120 °C', '80 °C'],
+    ['¿Qué animal pone los huevos más grandes?', 'Avestruz', 'Gallina', 'Cocodrilo', 'Pingüino'],
+    ['¿Cuál es el animal más grande del mundo?', 'Ballena azul', 'Elefante africano', 'Tiburón ballena', 'Jirafa'],
+    ['¿Cuántas patas tiene un insecto?', '6', '8', '4', '10'],
+    ['¿Qué órgano produce la orina?', 'Riñón', 'Hígado', 'Páncreas', 'Bazo'],
+    ['¿Qué grupo sanguíneo es el donante universal?', '0 negativo', 'AB positivo', 'A positivo', 'B negativo'],
+    // --- Deporte
+    ['¿Cuántos jugadores tiene un equipo de balonmano en pista?', '7', '6', '5', '11'],
+    ['¿Cada cuántos años se celebra el Mundial de fútbol?', '4', '2', '3', '5'],
+    ['¿Cuántos Mundiales de Fórmula 1 ganó Fernando Alonso?', '2', '1', '3', '4'],
+    ['¿En qué deporte destacó Pau Gasol?', 'Baloncesto', 'Tenis', 'Balonmano', 'Waterpolo'],
+    ['¿Cuántos puntos vale un triple en baloncesto?', '3', '2', '4', '1'],
+    ['¿En qué ciudad está el estadio de San Mamés?', 'Bilbao', 'San Sebastián', 'Vitoria', 'Pamplona'],
+    // --- Arte, libros y música
+    ['¿Quién pintó el «Guernica»?', 'Picasso', 'Dalí', 'Miró', 'Goya'],
+    ['¿En qué museo está el «Guernica»?', 'Reina Sofía', 'El Prado', 'Thyssen', 'Guggenheim'],
+    ['¿Quién pintó «La Gioconda»?', 'Leonardo da Vinci', 'Miguel Ángel', 'Rafael', 'Botticelli'],
+    ['¿Quién escribió «Cien años de soledad»?', 'García Márquez', 'Vargas Llosa', 'Borges', 'Cortázar'],
+    ['¿Quién escribió «Romeo y Julieta»?', 'Shakespeare', 'Dickens', 'Molière', 'Cervantes'],
+    ['¿De qué ciudad eran The Beatles?', 'Liverpool', 'Londres', 'Mánchester', 'Dublín'],
+    ['¿Quién es conocido como «el Rey del Pop»?', 'Michael Jackson', 'Elvis Presley', 'Prince', 'Freddie Mercury'],
+    ['¿Con qué canción quedó Chanel tercera en Eurovisión 2022?', 'SloMo', 'Zorra', 'Eaea', 'Ay mamá'],
+    ['¿En qué programa se dieron a conocer Bisbal, Bustamante y Chenoa?', 'Operación Triunfo', 'La Voz', 'Factor X', 'Gran Hermano'],
+    // --- Cine, series y videojuegos
+    ['¿Cómo se llama la escuela de magia de Harry Potter?', 'Hogwarts', 'Narnia', 'Rivendel', 'Gotham'],
+    ['¿En qué saga aparece Darth Vader?', 'Star Wars', 'Star Trek', 'Dune', 'Alien'],
+    ['¿Cómo se llama el muñeco de nieve de «Frozen»?', 'Olaf', 'Sven', 'Kristoff', 'Hans'],
+    ['¿Qué serie transcurre en los Siete Reinos de Poniente?', 'Juego de Tronos', 'The Witcher', 'Vikingos', 'The Crown'],
+    ['¿Qué serie española va de un atraco a la Fábrica de Moneda y Timbre?', 'La casa de papel', 'Élite', 'Vis a vis', 'El Ministerio del Tiempo'],
+    ['¿En qué ciudad viven Los Simpson?', 'Springfield', 'Shelbyville', 'Quahog', 'South Park'],
+    ['¿De qué color es Pac-Man?', 'Amarillo', 'Rojo', 'Azul', 'Verde'],
+    ['¿Qué empresa creó la PlayStation?', 'Sony', 'Nintendo', 'Microsoft', 'Sega'],
+    ['¿Cómo se llama el hermano de Mario?', 'Luigi', 'Wario', 'Toad', 'Yoshi'],
+    ['¿Quién fundó Microsoft junto a Paul Allen?', 'Bill Gates', 'Steve Jobs', 'Elon Musk', 'Mark Zuckerberg'],
+    // --- España y la vida
+    ['¿De dónde es típica la fabada?', 'Asturias', 'Galicia', 'Cantabria', 'León'],
+    ['¿Qué fiesta valenciana acaba quemando monumentos?', 'Las Fallas', 'La Tomatina', 'San Fermín', 'La Mercè'],
+    ['¿En qué pueblo se celebra la Tomatina?', 'Buñol', 'Xàtiva', 'Requena', 'Alzira'],
+    ['¿Qué ciudad celebra la Feria de Abril?', 'Sevilla', 'Málaga', 'Córdoba', 'Jerez'],
+    ['¿Qué moneda había en España antes del euro?', 'Peseta', 'Escudo', 'Real', 'Franco'],
+    ['¿En qué año llegaron las monedas y billetes de euro a España?', '2002', '1999', '2000', '2004'],
+    ['¿Qué rey abdicó en 2014?', 'Juan Carlos I', 'Felipe VI', 'Alfonso XIII', 'Felipe V'],
+    ['¿Cómo se llama la princesa de Asturias?', 'Leonor', 'Sofía', 'Letizia', 'Elena'],
+    ['¿Cuántos años se celebran en unas bodas de plata?', '25', '50', '10', '40'],
+    ['¿Cuántos minutos tiene un día?', '1440', '3600', '1200', '960'],
+    ['¿Cuántos días tiene febrero en un año no bisiesto?', '28', '29', '30', '27'],
+    ['¿En qué mes es el día más corto del año en España?', 'Diciembre', 'Enero', 'Noviembre', 'Febrero'],
   ];
   async function playQuiz(G, seed) {
     if (!await intro(G, '<b>5 preguntas</b> de cultura general (y de la vida). 15 segundos cada una. Cuenta acertar y ser rápido.')) return null;
@@ -577,7 +688,7 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     } catch (e) { return null; }
   }
   async function playSong(G, seed) {
-    if (!await intro(G, 'Suenan <b>3 canciones</b>. Adivina el título lo antes posible: tienes 20 segundos por canción. <b>Sube el volumen</b> 🔊')) return null;
+    if (!await intro(G, 'Suenan <b>3 canciones</b>. Adivina el título lo antes posible: tienes 20 segundos por canción. <b>Sube el volumen</b> 🔊', { cd: false })) return null;
     frame(`${G.icon} ${G.name}`, '<p class="center">Buscando canciones…</p>');
     // Canciones: se buscan en el orden del mazo (empezando por las de esta partida) hasta tener 3
     const r = rng(seed + 'song'); let order = shuffle(SONGS, r);
@@ -585,21 +696,33 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     const chosen = [];
     for (const s of order) { if (chosen.length >= 3) break; const p = await findPreview(s); if (p) chosen.push({ s, p }); }
     if (!chosen.length) { await outro(G, '<p>😢 No se han podido cargar las canciones (¿sin conexión?). Inténtalo luego.</p>'); return null; }
+    // Un solo reproductor: el primer toque lo desbloquea (el iPhone lo exige) y las demás canciones
+    // suenan solas. Si el móvil no deja (o tarda mucho), vuelve a salir el botón.
     let audio = null;
     const rounds = chosen.map(({ s, p }) => {
       const options = shuffle([s, ...pickN(SONGS, 3, r, [s])], r);
       return {
         options: options.map(([t, a]) => `${MN.esc(t)}<span class="muted small"> · ${MN.esc(a)}</span>`), ok: options.indexOf(s),
         show: async (el, body) => {
-          // En iPhone el audio debe empezar con un toque
-          el.innerHTML = '<button type="button" class="btn primary song-play">▶ Escuchar</button>';
-          body.querySelector('.ag-opts').style.visibility = 'hidden';
-          await waitClick(el, '.song-play');
-          audio = new Audio(p); audio.play().catch(() => {});
+          const opts = body.querySelector('.ag-opts');
+          let ok = false;
+          if (audio) {
+            el.innerHTML = '<div class="song-eq wait"><i></i><i></i><i></i><i></i><i></i></div>'; opts.style.visibility = 'hidden';
+            audio.src = p;
+            ok = await Promise.race([audio.play().then(() => true, () => false), sleep(5000).then(() => false)]);
+            if (!ok) audio.pause();
+          }
+          if (!ok) {
+            el.innerHTML = '<button type="button" class="btn primary song-play">▶ Escuchar</button>';
+            opts.style.visibility = 'hidden';
+            await waitClick(el, '.song-play');
+            if (!audio) audio = new Audio();
+            audio.src = p; audio.play().catch(() => {});
+          }
           el.innerHTML = '<div class="song-eq"><i></i><i></i><i></i><i></i><i></i></div>';
-          body.querySelector('.ag-opts').style.visibility = '';
+          opts.style.visibility = '';
         },
-        stop: () => { if (audio) { audio.pause(); audio = null; } },
+        stop: () => { if (audio) audio.pause(); },
       };
     });
     return quizRun(G, rounds, 20000);
@@ -641,7 +764,7 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     const LIMIT = 60000;
     const deadline = (resume && resume.deadline) || Date.now() + LIMIT;
     if (progress && !resume) await progress({ deadline });
-    if (Date.now() > deadline) return { score: 0, label: '⏰ Se acabó el tiempo: 0 %', data: null };
+    if (Date.now() > deadline) return { score: 0, label: '⏰ Se acabó el tiempo: 0 %', data: null, tier: 0, title: '⏰ ¡Tarde!' };
     const body = frame(`${G.icon} ${G.name}`, `<div class="color-target" style="background:${hex}"><span>${name}</span></div>
       <div class="ag-timer"><i id="ag-bar"></i></div><div class="center ag-left" id="ag-left">60 s</div>
       <label class="btn primary ag-go">📸 Hacer la foto<input type="file" accept="image/*" capture="environment" hidden id="color-file"></label>
@@ -655,18 +778,18 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     });
     cancelAnimationFrame(raf);
     const ms = performance.now() - t0;
-    if (!file) return { score: 0, label: '🏳️ Te rendiste: 0 %', data: null };
-    if (ms > LIMIT) return { score: 0, label: `⏰ Fuera de tiempo (${secs(ms)} s): 0 %`, data: null };
+    if (!file) return { score: 0, label: '🏳️ Te rendiste: 0 %', data: null, tier: 0, title: '🏳️ Te rendiste' };
+    if (ms > LIMIT) return { score: 0, label: `⏰ Fuera de tiempo (${secs(ms)} s): 0 %`, data: null, tier: 0, title: '⏰ ¡Tarde!' };
     frame(`${G.icon} ${G.name}`, '<p class="center">Analizando colores…</p>');
     const { rgb, thumb, share } = await averageColor(file);
     const [L1, a1, b1] = rgb2lab(hex2rgb(hex)); const [L2, a2, b2] = rgb2lab(rgb);
     const dE = Math.sqrt((L1 - L2) ** 2 + (a1 - a2) ** 2 + (b1 - b2) ** 2);
     const sim = Math.max(0, 100 - dE * 1.1);
-    const body2 = frame(`${G.icon} ${G.name}`, `<div class="color-cmp"><div><div class="color-sw" style="background:${hex}"></div>${name}</div>
-      <div><img src="${thumb}" class="color-thumb" alt=""><div class="color-sw small-sw" style="background:${rgb2hex(rgb)}"></div>Tu foto</div></div>
-      <div class="ag-score">${sim.toFixed(1).replace('.', ',')} %</div><button type="button" class="btn primary" data-ag="ok">Continuar</button>`);
-    await waitClick(body2, '[data-ag]');
-    return { score: Math.round(sim * 10), label: `${sim.toFixed(1).replace('.', ',')} % de parecido al ${name.toLowerCase()} (${secs(ms)} s)`, data: { ph: share, color: name, hex } };
+    const tier = sim >= 90 ? 4 : sim >= 75 ? 3 : sim >= 55 ? 2 : sim > 0 ? 1 : 0;
+    return { score: Math.round(sim * 10), label: `${sim.toFixed(1).replace('.', ',')} % de parecido al ${name.toLowerCase()} (${secs(ms)} s)`, data: { ph: share, color: name, hex },
+      tier, title: tier === 4 ? '🎯 ¡Clavado!' : null,
+      extra: `<div class="color-cmp"><div><div class="color-sw" style="background:${hex}"></div>${name}</div>
+        <div><img src="${thumb}" class="color-thumb" alt=""><div class="color-sw small-sw" style="background:${rgb2hex(rgb)}"></div>Tu foto</div></div>` };
   }
 
   // ---------------------------------------------------------- 🐦 Flappy con tu cara
@@ -694,46 +817,106 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   function faceDrawer(p) {
     const photo = p && typeof p.photo === 'string' && /^data:image\//.test(p.photo) ? p.photo : null;
     let img = null; if (photo) { img = new Image(); img.src = photo; }
-    return (ctx, x, y, alpha) => {
-      ctx.save(); ctx.globalAlpha = alpha;
-      ctx.beginPath(); ctx.arc(x, y, FL.R + 2, 0, Math.PI * 2); ctx.fillStyle = '#f5c542'; ctx.fill();
-      ctx.beginPath(); ctx.arc(x, y, FL.R, 0, Math.PI * 2); ctx.clip();
-      if (img && img.complete && img.naturalWidth) ctx.drawImage(img, x - FL.R, y - FL.R, FL.R * 2, FL.R * 2);
-      else { ctx.fillStyle = '#222'; ctx.fill(); ctx.font = `${FL.R * 1.5}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((p && p.emoji) || '🐦', x, y + 1); }
+    return (ctx, x, y, alpha, ang = 0) => {
+      ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); if (ang) ctx.rotate(ang);
+      ctx.beginPath(); ctx.arc(0, 0, FL.R + 2, 0, Math.PI * 2); ctx.fillStyle = '#f5c542'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, FL.R, 0, Math.PI * 2); ctx.clip();
+      if (img && img.complete && img.naturalWidth) ctx.drawImage(img, -FL.R, -FL.R, FL.R * 2, FL.R * 2);
+      else { ctx.fillStyle = '#222'; ctx.fill(); ctx.font = `${FL.R * 1.5}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((p && p.emoji) || '🐦', 0, 1); }
       ctx.restore();
+    };
+  }
+  // Inclinación según la velocidad: mira arriba al aletear y se va de morros al caer
+  const tilt = (b) => Math.max(-0.45, Math.min(1.25, b.vy / 8));
+  // Escenario: cielo con estrellas y ciudad que se mueven más despacio que los tubos, suelo que corre,
+  // cohetes cada 5 tubos y, al chocar, temblor y destello. draw() abre el lienzo y end() lo cierra:
+  // lo que se pinte en medio (los pájaros) tiembla con todo lo demás.
+  function flappyScene(ctx) {
+    const r = rng('flappy|escenario');
+    const stars = Array.from({ length: 38 }, () => ({ x: r() * FL.W, y: r() * FL.H * 0.55, s: 0.7 + r() * 1.3, p: r() * 6.3 }));
+    const city = []; let cx = 0;
+    while (cx < 700) {
+      const w = 26 + Math.floor(r() * 34); const h = 50 + Math.floor(r() * 110); const win = [];
+      for (let wy = 10; wy < h - 8; wy += 12) for (let wx = 5; wx < w - 6; wx += 9) if (r() < 0.28) win.push([wx, wy]);
+      city.push({ x: cx, w, h, win }); cx += w + 3;
+    }
+    const L = cx; const parts = []; let shakeUntil = 0; let flashAt = 0;
+    const COLS = ['#f5c542', '#ff4d6d', '#39ff88', '#5ec8ff', '#ffffff'];
+    const base = FL.H - 30;
+    return {
+      burst() {
+        const x = 40 + Math.random() * (FL.W - 80); const y = 50 + Math.random() * 120; const c = COLS[Math.floor(Math.random() * COLS.length)];
+        for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; const v = 1.1 + Math.random() * 1.7; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
+      },
+      crash() { shakeUntil = performance.now() + 380; flashAt = performance.now(); },
+      draw(world, offset, from, to, now) {
+        ctx.save();
+        if (now < shakeUntil) { const k = (shakeUntil - now) / 380; ctx.translate((Math.random() - 0.5) * 12 * k, (Math.random() - 0.5) * 12 * k); }
+        const g = ctx.createLinearGradient(0, 0, 0, FL.H); g.addColorStop(0, '#081a2c'); g.addColorStop(0.62, '#0f3b2a'); g.addColorStop(1, '#06140e');
+        ctx.fillStyle = g; ctx.fillRect(-10, -10, FL.W + 20, FL.H + 20);
+        ctx.fillStyle = '#fff';
+        stars.forEach((st) => { ctx.globalAlpha = 0.3 + 0.35 * Math.sin(now / 480 + st.p); ctx.fillRect((((st.x - offset * 0.05) % FL.W) + FL.W) % FL.W, st.y, st.s, st.s); });
+        for (let i = parts.length - 1; i >= 0; i--) {
+          const q = parts[i]; q.x += q.vx; q.y += q.vy; q.vy += 0.03; q.vx *= 0.985; q.life -= 0.015;
+          if (q.life <= 0) { parts.splice(i, 1); continue; }
+          ctx.globalAlpha = q.life; ctx.fillStyle = q.c; ctx.fillRect(q.x, q.y, 2.4, 2.4);
+        }
+        ctx.globalAlpha = 1;
+        const off = offset * 0.3;
+        city.forEach((b) => {
+          const x0 = (((b.x - off) % L) + L) % L;
+          [x0, x0 - L].forEach((x) => {
+            if (x > FL.W || x + b.w < 0) return;
+            ctx.fillStyle = '#0a2219'; ctx.fillRect(x, base - b.h, b.w, b.h);
+            ctx.fillStyle = 'rgba(245, 197, 66, .5)'; b.win.forEach(([wx, wy]) => ctx.fillRect(x + wx, base - b.h + wy, 3, 4));
+          });
+        });
+        for (let i = from; i < to; i++) {
+          const p = world.pipe(i); const x = p.x - offset; if (x > FL.W) break; if (x + FL.PW < -10) continue;
+          const lo = p.top + p.gap;
+          ctx.fillStyle = '#c8961c'; ctx.fillRect(x, 0, FL.PW, p.top); ctx.fillRect(x, lo, FL.PW, FL.H - lo);
+          ctx.fillStyle = 'rgba(255, 255, 255, .2)'; ctx.fillRect(x + 6, 0, 6, p.top - 14); ctx.fillRect(x + 6, lo + 14, 6, FL.H - lo - 14);
+          ctx.fillStyle = 'rgba(0, 0, 0, .2)'; ctx.fillRect(x + FL.PW - 10, 0, 10, p.top); ctx.fillRect(x + FL.PW - 10, lo, 10, FL.H - lo);
+          ctx.fillStyle = '#f5c542'; ctx.fillRect(x - 3, p.top - 14, FL.PW + 6, 14); ctx.fillRect(x - 3, lo, FL.PW + 6, 14);
+        }
+        ctx.fillStyle = '#3a2a10'; ctx.fillRect(-10, base, FL.W + 20, 40);
+        ctx.fillStyle = '#4c3816'; const sh = offset % 24;
+        for (let x = -sh - 24; x < FL.W + 24; x += 24) { ctx.beginPath(); ctx.moveTo(x, base + 32); ctx.lineTo(x + 12, base + 3); ctx.lineTo(x + 22, base + 3); ctx.lineTo(x + 10, base + 32); ctx.fill(); }
+        ctx.fillStyle = '#f5c542'; ctx.fillRect(-10, base, FL.W + 20, 3);
+      },
+      end(now) {
+        const k = 1 - (now - flashAt) / 260;
+        if (flashAt && k > 0) { ctx.globalAlpha = k * 0.75; ctx.fillStyle = '#fff'; ctx.fillRect(-10, -10, FL.W + 20, FL.H + 20); ctx.globalAlpha = 1; }
+        ctx.restore();
+      },
     };
   }
   async function playFlappy(G, seed, opts) {
     const ghost = opts.ghost;
-    if (resume && resume.restarts >= 1) return { score: 0, label: '💥 Se cortó la partida dos veces: 0 tubos', data: { f: [] } };
+    if (resume && resume.restarts >= 1) return { score: 0, label: '💥 Se cortó la partida dos veces: 0 tubos', data: { f: [] }, tier: 0 };
     if (progress) await progress({ restarts: resume ? (resume.restarts || 0) + 1 : 0 });
     if (resume) MN.toast('🐦 La partida se cortó: vuelves a empezar (solo una vez)', 'ok');
-    if (!await intro(G, `Toca la pantalla para que <b>tu cara</b> aletee y pase entre los tubos. Cada tubo, un punto. ${ghost ? `👻 Verás el fantasma de <b>${MN.esc(ghost.player.name)}</b> jugando la misma partida.` : 'Si tu rival juega después, te verá como fantasma 👻.'}`)) return null;
+    if (!await intro(G, `Toca la pantalla para que <b>tu cara</b> aletee y pase entre los tubos. Cada tubo, un punto. ${ghost ? `👻 Verás el fantasma de <b>${MN.esc(ghost.player.name)}</b> jugando la misma partida.` : 'Si tu rival juega después, te verá como fantasma 👻.'}`, { cd: false })) return null;
     const body = frame(`${G.icon} ${G.name}`, `<div class="fl-wrap"><canvas id="fl" width="${FL.W}" height="${FL.H}"></canvas>
       <div class="fl-hud" id="fl-hud">0</div><div class="fl-tip" id="fl-tip">Toca para empezar</div></div>`);
-    const cv = body.querySelector('#fl'); const ctx = cv.getContext('2d');
+    const cv = body.querySelector('#fl'); const ctx = cv.getContext('2d'); const hud = body.querySelector('#fl-hud');
     const world = flappyWorld(seed); const me = bird(); const gh = ghost ? bird(ghost.flaps) : null;
     const drawMe = faceDrawer(MN.me()); const drawGhost = ghost ? faceDrawer(ghost.player) : null;
-    const flaps = []; let step = 0; let offset = 0; let started = false; let queued = false;
-    const draw = () => {
-      const g = ctx.createLinearGradient(0, 0, 0, FL.H); g.addColorStop(0, '#0f3b2a'); g.addColorStop(1, '#06140e');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, FL.W, FL.H);
-      for (let i = Math.max(0, me.score - 2); i < me.score + 4; i++) {
-        const p = world.pipe(i); const x = p.x - offset; if (x > FL.W) break;
-        ctx.fillStyle = '#c8961c'; ctx.fillRect(x, 0, FL.PW, p.top); ctx.fillRect(x, p.top + p.gap, FL.PW, FL.H - p.top - p.gap);
-        ctx.fillStyle = '#f5c542'; ctx.fillRect(x - 3, p.top - 14, FL.PW + 6, 14); ctx.fillRect(x - 3, p.top + p.gap, FL.PW + 6, 14);
-      }
-      ctx.fillStyle = '#3a2a10'; ctx.fillRect(0, FL.H - 30, FL.W, 30);
-      if (gh) { drawGhost(ctx, FL.BX, gh.y, gh.alive ? 0.45 : 0.15); if (!gh.alive) { ctx.font = '20px serif'; ctx.fillText('💀', FL.BX + 22, gh.y - 14); } }
-      drawMe(ctx, FL.BX, me.y, 1);
+    const scene = flappyScene(ctx);
+    const flaps = []; let step = 0; let offset = 0; let started = false; let queued = false; let lastScore = 0;
+    const draw = (now) => {
+      scene.draw(world, offset, Math.max(0, me.score - 2), me.score + 4, now);
+      if (gh) { drawGhost(ctx, FL.BX, gh.y, gh.alive ? 0.45 : 0.15, tilt(gh)); if (!gh.alive) { ctx.font = '20px serif'; ctx.fillText('💀', FL.BX + 22, gh.y - 14); } }
+      // Antes de empezar, flota arriba y abajo esperando el primer toque
+      drawMe(ctx, FL.BX, started ? me.y : me.y + Math.sin(now / 260) * 6, 1, started ? tilt(me) : 0);
+      scene.end(now);
     };
-    const flap = (e) => { if (e) e.preventDefault(); if (!me.alive) return; if (!started) { started = true; body.querySelector('#fl-tip').hidden = true; } queued = true; };
+    const flap = (e) => { if (e) e.preventDefault(); if (!me.alive) return; if (!started) { started = true; body.querySelector('#fl-tip').hidden = true; } queued = true; if (MN.fx) MN.fx.play('flap'); };
     cv.addEventListener('pointerdown', flap);
     const onKey = (e) => { if (e.code === 'Space') flap(e); };
     document.addEventListener('keydown', onKey);
-    draw();
     await new Promise((res) => {
-      let last = performance.now(); let acc = 0;
+      let last = performance.now(); let acc = 0; let deadAt = 0; let fvy = 0;
       const loop = (t) => {
         if (started && me.alive) {
           acc += Math.min(100, t - last);
@@ -744,18 +927,31 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
             if (gh) stepBird(gh, world, step, offset, false);
             offset += world.speed(step); step++;
           }
-          body.querySelector('#fl-hud').textContent = me.score;
+          if (me.score !== lastScore) {
+            lastScore = me.score; hud.textContent = me.score;
+            hud.classList.remove('pop'); void hud.offsetWidth; hud.classList.add('pop');
+            if (MN.fx) MN.fx.play('coin');
+            if (me.score % 5 === 0) scene.burst();
+          }
+          // 💥 Choque: temblor, destello y golpe; la cara cae hasta el suelo
+          if (!me.alive) { deadAt = t; fvy = Math.min(me.vy, 1); scene.crash(); if (MN.fx) MN.fx.play('stomp'); }
         }
-        last = t; draw();
-        if (me.alive) requestAnimationFrame(loop); else res();
+        last = t;
+        if (deadAt) { fvy += 0.45; me.y = Math.min(FL.H - 30 - FL.R, me.y + fvy); me.vy = 12; }
+        draw(t);
+        if (!deadAt || t - deadAt < 1100) requestAnimationFrame(loop); else res();
       };
       requestAnimationFrame(loop);
     });
     document.removeEventListener('keydown', onKey);
-    if (MN.fx) MN.fx.play('stop');
-    await sleep(900);
     const vs = gh ? ` · fantasma: ${gh.alive ? 'seguía vivo 😱' : `${gh.score} tubos`}` : '';
-    return { score: me.score * 100000 + step, label: `${me.score} ${me.score === 1 ? 'tubo' : 'tubos'}${vs}`, data: { f: flaps } };
+    // Tu mejor marca (en este móvil)
+    const n = me.score; const key = `mn_flbest_${(MN.me() || {}).id || 'x'}`; let prev = 0;
+    try { prev = Number(localStorage.getItem(key)) || 0; if (n > prev) localStorage.setItem(key, String(n)); } catch (e) { /* nada */ }
+    const tier = n >= 20 ? 4 : n >= 10 ? 3 : n >= 5 ? 2 : n > 0 ? 1 : 0;
+    return { score: n * 100000 + step, label: `${n} ${n === 1 ? 'tubo' : 'tubos'}${vs}`, data: { f: flaps },
+      tier, title: tier === 4 ? '🏆 ¡Bestial!' : tier === 0 ? '💀 ¡Ni un tubo!' : null,
+      best: n > prev && prev > 0, sub: prev && n <= prev ? `<p class="hint center">Tu mejor marca: ${prev} ${prev === 1 ? 'tubo' : 'tubos'}</p>` : '' };
   }
 
   // ---------------------------------------------------------- 🔍 ¿Qué es esto? (objeto muy ampliado)
@@ -844,7 +1040,8 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
       await new Promise((res) => b.addEventListener('click', res, { once: true }));
       sat.remove(); map.remove();
     }
-    return { score: total, label: `${total.toLocaleString('es-ES')} puntos`, data: null, lines };
+    const tier = total >= 12000 ? 4 : total >= 8000 ? 3 : total >= 4000 ? 2 : total > 0 ? 1 : 0;
+    return { score: total, label: `${total.toLocaleString('es-ES')} puntos`, data: null, lines, tier, title: tier === 4 ? '🏆 ¡Crack!' : null };
   }
 
   // ---------------------------------------------------------- 📸 fotos de la caza del color al acabar
@@ -880,21 +1077,21 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     const G = GAMES[id]; if (!G || !G.play) return null;
     open();
     try {
-      startHook = opts.onStart || null; resume = opts.resume || null; progress = opts.onProgress || null;
+      startHook = opts.onStart || null; resume = opts.resume || null; progress = opts.onProgress || null; stake = opts.stake || '';
       deckIndex = Number.isInteger(opts.deck) ? opts.deck : null;
       const res = await G.play(G, seed, opts);
-      if (res) await outro(G, `<div class="ag-score">${res.label}</div><p class="center">${opts.after || ''}</p>`);
+      if (res) await outro(G, res, opts.after || '');
       return res;
     } catch (e) {
       console.error(e); MN.toast('❌ El juego ha fallado: ' + MN.esc(e.message || e), 'bad'); return null;
-    } finally { close(); resume = null; progress = null; }
+    } finally { close(); resume = null; progress = null; stake = ''; }
   }
 
   return {
     init(api) {
       MN = api;
       MN.appGames = { GAMES, play, colorGallery, list: () => Object.entries(GAMES).map(([id, G]) => ({ id, ...G })) };
-      MN.flappy = { FL, flappyWorld, bird, stepBird, faceDrawer, open, close, frame, waitClick };
+      MN.flappy = { FL, flappyWorld, bird, stepBird, faceDrawer, tilt, scene: flappyScene, open, close, frame, waitClick };
     },
   };
 })());

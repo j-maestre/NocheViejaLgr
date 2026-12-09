@@ -55,6 +55,7 @@
       if (kind === 'win') { [988, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.07, 0.25, 'square', 0.08)); tone(2637, 0.3, 0.5, 'triangle', 0.12); }
       if (kind === 'lose') { [392, 370, 349].forEach((f, i) => tone(f, i * 0.32, 0.3, 'sawtooth', 0.07)); tone(330, 0.96, 0.9, 'sawtooth', 0.07, 300); }
       if (kind === 'tick') tone(1400, 0, 0.04, 'square', 0.05);
+      if (kind === 'flap') tone(380, 0, 0.08, 'triangle', 0.05, 720);
       if (kind === 'stop') tone(220, 0, 0.12, 'square', 0.1, 140);
       if (kind === 'drum') { for (let i = 0; i < 14; i++) tone(90 + (i % 2) * 20, i * 0.06, 0.06, 'triangle', 0.12); }
       if (kind === 'coin') { tone(1976, 0, 0.08, 'square', 0.06); tone(2637, 0.07, 0.22, 'square', 0.06); }

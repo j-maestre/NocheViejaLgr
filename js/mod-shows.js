@@ -176,15 +176,23 @@
 
   // ---------------------------------------------------------- 🏆 golpe de efecto antes de la tragaperras (duelos míos)
   async function duelStinger(box, d) {
+    // Redoble, sale tu marca, luego la suya… y al final victoria o derrota
     const mine = MN.me(); const won = d.winner === mine.id; const rival = won ? d.loser : d.winner;
-    const marks = d.ag ? `<div class="st-marks">${MN.esc(d.ag[mine.id] || '')} <span class="muted">contra</span> ${MN.esc(d.ag[rival] || '')}</div>` : '';
-    box.innerHTML = `<div class="show-inner stinger ${won ? 'win' : 'lose'}">
-      <div class="st-faces"><span class="st-face ${won ? 'big' : ''}">${MN.face(MN.player(mine.id))}</span><span class="st-vs">VS</span><span class="st-face ${won ? '' : 'big'}">${MN.face(MN.player(rival))}</span></div>
-      <div class="st-title">${won ? '🏆 ¡VICTORIA!' : '😵 DERROTA'}</div>
-      <div class="st-amount">${won ? '+' : '−'}${d.amount} <span>fichas</span></div>
-      <div class="show-kicker">${MN.esc(d.game)} · contra ${MN.esc(name(rival))}</div>${marks}</div>`;
+    const side = (id, me) => `<div class="st-side" id="st-${me ? 'me' : 'rv'}"><span class="st-face">${MN.face(MN.player(id))}</span>
+      <b class="st-name">${me ? 'Tú' : MN.esc(MN.player(id).name)}</b>${d.ag ? '<div class="st-mark">· · ·</div>' : ''}</div>`;
+    box.innerHTML = `<div class="show-inner stinger">
+      <div class="show-kicker">${MN.esc(d.game)} · ${d.amount} fichas en juego</div>
+      <div class="st-duel">${side(mine.id, true)}<span class="st-vs">VS</span>${side(rival, false)}</div>
+      <div class="st-title" id="st-title"></div><div class="st-amount" id="st-amount"></div></div>`;
+    const reveal = (which, id) => { const m = MN.$(`#st-${which} .st-mark`); if (m) { m.textContent = (d.ag && d.ag[id]) || '—'; m.classList.add('shown'); } sfx('stop'); };
+    sfx('drum');
+    if (d.ag) { await sleep(900); reveal('me', mine.id); await sleep(1000); reveal('rv', rival); await sleep(800); } else await sleep(1000);
+    box.querySelector('.stinger').classList.add(won ? 'win' : 'lose');
+    MN.$(won ? '#st-me' : '#st-rv').classList.add('top'); MN.$(won ? '#st-rv' : '#st-me').classList.add('down');
+    MN.$('#st-title').textContent = won ? '🏆 ¡VICTORIA!' : '😵 DERROTA';
+    MN.$('#st-amount').innerHTML = `${won ? '+' : '−'}${d.amount} <span>fichas</span>`;
     if (won) { sfx('win'); boom({ count: 140 }); } else sfx('lose');
-    await sleep(won ? 2200 : 2000);
+    await sleep(won ? 2400 : 2200);
   }
 
   // ---------------------------------------------------------- 🎰 tragaperras

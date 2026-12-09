@@ -1085,6 +1085,7 @@
           const ghostData = c['agx_' + rid];
           const res = await MN.appGames.play(agId(c), c.id, {
             ghost: ghostData && ghostData.f ? { flaps: ghostData.f, player: player(rid) } : null,
+            stake: `<div class="ag-stake"><span class="ag-vs-face">${face(player(rid))}</span><div>⚔️ contra <b>${esc(player(rid).name)}</b><br><b class="n">${c.amount}</b> fichas en juego</div></div>`,
             after: agOver(c, rid) ? `${esc(player(rid).name)} ya ha jugado: ¡ahora sale el resultado!` : `El resultado sale cuando juegue ${esc(player(rid).name)}.`,
             // Al pulsar «Empezar» ya cuenta como jugado (con 0 puntos hasta que acabe)
             deck: deckNumber(agId(c), c.createdAt || 0, c.id),
