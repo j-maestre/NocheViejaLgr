@@ -55,6 +55,16 @@
     } catch (e) { console.warn('push', e); } finally { pushBusy = false; }
   }
 
+  // Borra los móviles apuntados a los avisos push: los de un jugador (expulsado) o todos (mesa reiniciada)
+  async function pushForget(pid) {
+    const cfg = window.MN_CONFIG || {};
+    if (Store.mode !== 'firebase' || !window.firebase || !cfg.gameId) return;
+    const col = firebase.firestore().collection('games').doc(cfg.gameId).collection('push');
+    const snap = await (pid ? col.where('pid', '==', pid) : col).get();
+    await Promise.all(snap.docs.map((d) => d.ref.delete()));
+    if (!pid || pushFor === pid) pushFor = null;
+  }
+
   function render() {
     const el = MN.$('#app-card'); if (!el) return;
     const perm = permission();
@@ -105,6 +115,7 @@
   return {
     init(api) {
       MN = api;
+      MN.pushForget = pushForget;
       if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch((e) => console.warn('SW', e));
       }

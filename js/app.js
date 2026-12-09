@@ -62,6 +62,8 @@
   // En el modo de pruebas local, «?local&yo=Nombre» hace de ese jugador (para probar varios a la vez en pestañas)
   const testAs = (window.MN_CONFIG || {}).localTest ? new URLSearchParams(location.search).get('yo') : null;
   const me = () => S && (testAs ? S.players.find((p) => p.name === testAs) : S.players.find((p) => (p.deviceIds || []).includes(deviceId())));
+  // 🚫 Si este móvil es de un jugador expulsado (los expulsados no están en S.players: van aparte en S.banned)
+  const bannedMe = () => S && (S.banned || []).find((p) => (testAs ? p.name === testAs : (p.deviceIds || []).includes(deviceId())));
 
   function isSpectator() {
     try { return sessionStorage.getItem('mn_spectator') === '1' || spectatorMem; } catch (e) { return spectatorMem; }
@@ -130,7 +132,7 @@
   // ============================================================
   //  LÓGICA DEL JUEGO
   // ============================================================
-  const player = (id) => S.players.find((p) => p.id === id) || { name: '¿?', emoji: '❓' };
+  const player = (id) => S.players.find((p) => p.id === id) || (S.banned || []).find((p) => p.id === id) || { name: '¿?', emoji: '❓' };
   // Cara del jugador: su foto si tiene, si no su emoji
   const face = (p, cls = '') => (p && typeof p.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p.photo)
     // La versión pequeña es un círculo con la foto de fondo: así ningún navegador puede estirarla ni aplastarla
@@ -469,7 +471,7 @@
 
   function notify(msgs, cat) {
     const list = [].concat(msgs);
-    if (!list.length || !notifyOn(cat)) return;
+    if (!list.length || !me() || !notifyOn(cat)) return;
     list.forEach((m) => toast(m, 'ok'));
     try {
       const touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
@@ -581,7 +583,7 @@
     notifyOvertakes(bal, mask);
 
     const duels = S.txs.filter((t) => t.type === 'duel' && !t.voided);
-    const total = Object.values(bal).reduce((a, b) => a + b, 0);
+    const total = S.players.reduce((a, p) => a + (bal[p.id] || 0), 0);
     const biggest = duels.reduce((m, t) => (t.amount > (m ? m.amount : 0) ? t : m), null);
     $('#ranking-stats').innerHTML = `
       <div class="stat"><b>${total}</b><span>fichas en juego</span></div>
@@ -1472,6 +1474,15 @@
       regEmoji = regEmoji || randomEmoji();
       renderEmojiGrid($('#r-emojis'), regEmoji);
     }
+    // 🚫 Expulsado: ni registrarse ni recuperar jugador, solo mirar
+    const ban = !!bannedMe();
+    $('#w-banned').hidden = !ban;
+    if (ban) { $('#w-intro').hidden = true; $('#w-register').hidden = true; $('#w-recover').hidden = true; }
+    else if (show && $('#w-intro').hidden && $('#w-register').hidden && $('#w-recover').hidden) $('#w-intro').hidden = false;
+    // 🔒 Inscripciones cerradas: no se puede crear jugador (sí recuperar el tuyo)
+    const closed = !!S.settings.regClosed;
+    $('#w-start').hidden = closed; $('#w-closed').hidden = !closed;
+    if (closed && !$('#w-register').hidden) { $('#w-register').hidden = true; $('#w-intro').hidden = ban; }
     w.hidden = !show;
     document.body.classList.toggle('no-scroll', show);
     const sel = $('#rc-player'); const v = sel.value;
@@ -1525,6 +1536,7 @@
     if (!$('#p-emoji').value) $('#p-emoji').value = randomEmoji();
     $('#p-hint').textContent = `Empezará con ${S.settings.startChips} fichas.`;
 
+    const bk = bankId();
     $('#admin-players').innerHTML = S.players.map((p) => `
       <li>
         <span>${face(p, 'mini')} ${esc(p.name)} ${p.demo ? '<span class="tag">PRUEBA</span>' : ''}</span>
@@ -1532,8 +1544,19 @@
           <code title="Código de recuperación">${esc(p.code || '—')}</code>
           <span class="muted small">📱 ${(p.deviceIds || []).length}</span>
           <button class="mini" data-edit="${esc(p.id)}">Editar</button>
+          ${p.id !== bk ? `<button class="mini danger" data-ban="${esc(p.id)}" title="Expulsar" aria-label="Expulsar a ${esc(p.name)}">🚫</button>` : ''}
         </span>
+      </li>`).join('') + (S.banned || []).map((p) => `
+      <li class="is-banned">
+        <span>${face(p, 'mini')} <s>${esc(p.name)}</s> <span class="tag tag-ban">EXPULSADO</span></span>
+        <span class="row"><button class="mini ok" data-unban="${esc(p.id)}">Readmitir</button></span>
       </li>`).join('');
+    const closed = !!S.settings.regClosed;
+    $('#reg-status').innerHTML = closed
+      ? '🔒 <b>Cerradas.</b> Nadie puede apuntarse por su cuenta (quien ya tiene jugador puede recuperarlo). Tú puedes seguir sentando jugadores aquí abajo.'
+      : '🔓 <b>Abiertas.</b> Cualquiera con el enlace puede apuntarse. Ciérralas cuando estéis todos.';
+    $('#reg-toggle').textContent = closed ? '🔓 Abrir inscripciones' : '🔒 Cerrar inscripciones';
+    $('#reg-card').classList.toggle('reg-closed', closed);
   }
 
   // ✈️ Revisión antes de la partida: avisa a la Banca si las fechas no son las de Nochevieja
@@ -1844,7 +1867,37 @@
       const done = await act(() => Store.addMany({ players: [p], txs: [init] }), `🪑 ${esc(name)} se sienta a la mesa`);
       if (done) { $('#p-name').value = ''; $('#p-emoji').value = randomEmoji(); }
     });
+    $('#reg-toggle').addEventListener('click', () => {
+      if (!isAdmin()) return;
+      const closed = !S.settings.regClosed;
+      act(() => Store.saveSettings(Object.assign({}, S.settings, { regClosed: closed })), closed ? '🔒 Inscripciones cerradas' : '🔓 Inscripciones abiertas');
+    });
     $('#admin-players').addEventListener('click', async (e) => {
+      // 🚫 Expulsar: fuera del ranking, de los retos, de los eventos y de los avisos (reversible)
+      const ban = e.target.closest('[data-ban]');
+      if (ban) {
+        const p = player(ban.dataset.ban); const chips = balances()[p.id] || 0;
+        const ok = await modal(`<div class="modal-icon">🚫</div><p class="modal-text">¿Expulsar a ${who(p.id)}?</p>
+          <p class="hint center">No podrá jugar ni retar, deja de recibir avisos y desaparece del ranking. Sus retos abiertos se cancelan.
+          Sus <b>${chips}</b> fichas quedan congeladas: si lo readmites, las recupera.</p>`, 'Expulsar');
+        if (!ok) return;
+        const now = Date.now();
+        const open = activeChallenges().filter((c) => c.from === p.id || c.to === p.id);
+        await act(async () => {
+          await Store.updatePlayer(p.id, { banned: true, bannedAt: now });
+          await Promise.all(open.map((c) => Store.updateChallenge(c.id, { status: 'cancelled', cancelledBy: 'banca', closedAt: now })));
+          if (MN.pushForget) await MN.pushForget(p.id).catch(() => {});
+        }, `🚫 ${esc(p.name)} ha sido expulsado de la mesa`);
+        return;
+      }
+      const un = e.target.closest('[data-unban]');
+      if (un) {
+        const p = player(un.dataset.unban);
+        const ok = await modal(`<div class="modal-icon">🪑</div><p class="modal-text">¿Readmitir a ${who(p.id)}?</p>
+          <p class="hint center">Vuelve a la mesa con sus ${balances()[p.id] || 0} fichas.</p>`, 'Readmitir');
+        if (ok) act(() => Store.updatePlayer(p.id, { banned: false }), `🪑 ${esc(p.name)} vuelve a la mesa`);
+        return;
+      }
       const b = e.target.closest('[data-edit]'); if (!b) return;
       const p = player(b.dataset.edit);
       const res = await modal(`<h3>Editar jugador</h3>
@@ -1911,7 +1964,7 @@
 
     // --- Copia de seguridad
     $('#export-btn').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(Object.assign({}, S, { players: S.players.concat(S.banned || []), banned: undefined }), null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       const d = new Date();
       a.href = URL.createObjectURL(blob);
@@ -1936,6 +1989,8 @@
     });
     $('#register-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (bannedMe()) return toast('🚫 Te han expulsado de la mesa', 'bad');
+      if (S.settings.regClosed) return toast('🔒 Las inscripciones están cerradas: pídele a la Banca que te siente', 'bad');
       const name = $('#r-name').value.trim();
       if (!name) return toast('Ponte un nombre', 'bad');
       if (nameTaken(name)) return toast('Ese nombre ya está pillado. Si eres tú, usa "Ya tengo jugador".', 'bad');
@@ -2048,17 +2103,19 @@
     $('#wipe-btn').addEventListener('click', async () => {
       const ok = await modal(`<div class="modal-icon">🧨</div>
         <p class="modal-text">¿Borrar <b>todos</b> los jugadores y movimientos?</p>
-        <p class="hint center">Las reglas se mantienen. Exporta una copia antes si la quieres.</p>`, 'Borrar todo');
+        <p class="hint center">Las reglas se mantienen y las inscripciones se vuelven a abrir. Nadie recibe avisos hasta que vuelva a sentarse. Exporta una copia antes si la quieres.</p>`, 'Borrar todo');
       if (!ok) return;
       // Partida como nueva: se mantienen las reglas, pero se deshace un ensayo a medias
       // y se olvida que el calendario y la Banca ya estaban creados
       const s = Object.assign({}, S.settings);
       const r = s.eventRehearsal;
       if (r) ['startDate', 'happyMinutes', 'stopwatchSignupMinutes', 'stopwatchPlayMinutes', 'communistMaskMinutes', 'plebisciteVoteMinutes', 'kingMinutes', 'kingEveryMinutes', 'dilemmaMinutes', 'bingoBallSeconds'].forEach((k) => { if (r[k] != null) s[k] = r[k]; });
-      ['eventRehearsal', 'eventsSeeded', 'eventsSeeded2', 'seededDefaults', 'bankPlayerId'].forEach((k) => delete s[k]);
-      s.resetAt = Date.now(); // el servidor avisa del reinicio y olvida los móviles de jugadores que ya no existen
+      ['eventRehearsal', 'eventsSeeded', 'eventsSeeded2', 'seededDefaults', 'bankPlayerId', 'regClosed'].forEach((k) => delete s[k]);
+      s.resetAt = Date.now(); // el servidor olvida los móviles de jugadores que ya no existen
       act(async () => {
         if (MN.photoWall) await MN.photoWall.clearAll().catch(() => {});
+        // Sin móviles apuntados, el aviso de «mesa reiniciada» no le llega a nadie (tampoco a quien solo probó)
+        if (MN.pushForget) await MN.pushForget(null).catch(() => {});
         await Store.replaceAll({ settings: s });
       }, '🧨 Mesa limpia');
     });
@@ -2091,7 +2148,9 @@
     let paintTimer = null;
     const onState = (state) => {
       const first = !S;
-      S = state;
+      // 🚫 Los expulsados no cuentan para nada (ranking, retos, eventos, avisos…): quedan aparte en S.banned
+      const all = state.players || [];
+      S = Object.assign({}, state, { players: all.filter((p) => !p.banned), banned: all.filter((p) => p.banned) });
       if (first) return apply(true);
       if (!paintTimer) paintTimer = setTimeout(() => { paintTimer = null; apply(false); }, 40);
     };

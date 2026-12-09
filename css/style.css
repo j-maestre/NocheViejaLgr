@@ -230,6 +230,11 @@ input[type="range"] { padding: 0; accent-color: var(--gold); background: none; b
 }
 .mini.danger { color: var(--red); border-color: rgba(255, 77, 109, .4); }
 .mini.ok { color: var(--neon); border-color: rgba(57, 255, 136, .4); }
+/* 🚫 Expulsados e inscripciones */
+.is-banned { opacity: .7; }
+.tag.tag-ban { background: rgba(255, 77, 109, .15); color: var(--red); border-color: rgba(255, 77, 109, .4); }
+#reg-card.reg-closed { border-color: rgba(255, 77, 109, .45); }
+.w-closed { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 77, 109, .1); border: 1px solid rgba(255, 77, 109, .45); font-size: 14px; line-height: 1.45; text-align: center; }
 
 /* ---------- Feed / listas ---------- */
 .feed { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 6px; }
