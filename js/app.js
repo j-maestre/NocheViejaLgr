@@ -110,7 +110,12 @@
   // ⏳ Web bloqueada con cuenta atrás hasta la hora que ponga la Banca (S.settings.lockUntil).
   // La Banca pasa siempre; en otro móvil, con el PIN. Al llegar a cero se abre sola.
   let lockPreview = false; // la Banca mirando lo que ven los demás
-  const lockTs = () => { const v = S && S.settings.lockUntil; const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : 0; };
+  const preLock = () => document.documentElement.classList.contains('pre-lock');
+  const lockCached = () => { try { return +localStorage.getItem('mn_lock_until') || 0; } catch (e) { return 0; } };
+  const lockTs = () => {
+    if (!S) return lockCached(); // aún cargando: la hora que se guardó la última vez
+    const v = S.settings.lockUntil; const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : 0;
+  };
   const lockPass = () => { try { return localStorage.getItem('mn_lockpass') === '1' || sessionStorage.getItem('mn_lockpass') === '1'; } catch (e) { return false; } };
   // 🎩 ¿Es la contraseña de la Banca? (o el PIN de arranque)
   async function bankPassOk(v) {
@@ -123,7 +128,7 @@
     } catch (e) { return false; }
   }
   const lockActive = () => Date.now() < lockTs();
-  const isLocked = () => !!S && (lockPreview || (lockActive() && !bankPowers() && !lockPass()));
+  const isLocked = () => S ? (lockPreview || (lockActive() && !bankPowers() && !lockPass())) : (preLock() && lockActive());
 
   // El primer jugador que se registre con el nombre de config.js se convierte en la Banca
   let claimingBank = false;
@@ -1490,8 +1495,14 @@
   // ============================================================
   let lockShown = false;
   function renderLock() {
-    const el = $('#lock'); if (!el || !S) return;
+    const el = $('#lock'); if (!el) return;
+    if (!S && !isLocked()) return;
     const on = isLocked() && !peekRules;
+    if (S) {
+      // Ya hay datos: se recuerda para la próxima vez que se abra (y se quita la tapa provisional)
+      if (!lockPreview) { try { localStorage.setItem('mn_lock_until', on ? String(lockTs()) : '0'); } catch (e) { /* nada */ } }
+      document.documentElement.classList.remove('pre-lock', 'pre-lock-unknown', 'pre-lock-known');
+    }
     // Acaba de llegar a cero delante de alguien: ¡abrimos!
     if (lockShown && !on && !lockPreview && lockTs() && !lockActive()) {
       lockShown = false;
@@ -1775,7 +1786,7 @@
   //  CUENTA ATRÁS
   // ============================================================
   function tick() {
-    if (!S) return;
+    if (!S) { renderLock(); return; }
     renderLock();
     checkBroke();
     const pre = !started();
@@ -1990,6 +2001,7 @@
     // 🎩 La Banca pasa la cuenta atrás con su contraseña (y, si aún no hay Banca, entra con sus poderes)
     $('#lock-bank').addEventListener('click', async () => {
       if (lockPreview) return;
+      if (!S) return toast('Un segundo, cargando…');
       const ok = await modal(`<div class="modal-icon">🎩</div><p class="modal-text">Entrada de la Banca</p>
         <input type="password" id="lock-pin" placeholder="Contraseña de la Banca" autocomplete="off" autocapitalize="off">`, 'Entrar');
       if (!ok) return;
@@ -2257,6 +2269,9 @@
     setInterval(() => { if (S) { sweepExpired(); renderRanking(); renderChallenges(); renderHistory(); renderProfile(); renderBanca(); } }, 60000);
     setInterval(tick, 1000);
     setInterval(sweepAll, 15000);
+    renderLock(); // la cuenta atrás guardada, mientras llegan los datos
+    // Si no llegan (sin conexión) y no se sabía si hay cuenta atrás, no se deja la pantalla vacía
+    setTimeout(() => { if (!S && document.documentElement.classList.contains('pre-lock-unknown')) document.documentElement.classList.remove('pre-lock', 'pre-lock-unknown'); }, 8000);
   }
 
   // ============================================================

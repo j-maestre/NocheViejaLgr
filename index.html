@@ -15,7 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=61">
+  <link rel="stylesheet" href="css/style.css?v=62">
+  <script>
+    // ⏳ Cuenta atrás: se decide antes de pintar la página, para que al recargar no asome la app.
+    // mn_lock_until: hora de apertura si este móvil está bloqueado, '0' si no; sin guardar = aún no se sabe.
+    try {
+      var lu = localStorage.getItem('mn_lock_until');
+      var lp = localStorage.getItem('mn_lockpass') === '1' || sessionStorage.getItem('mn_lockpass') === '1';
+      if (!lp && (lu === null || +lu > Date.now())) document.documentElement.classList.add('pre-lock', lu === null ? 'pre-lock-unknown' : 'pre-lock-known');
+    } catch (e) { /* nada */ }
+  </script>
 </head>
 <body>
   <div id="mode-banner" class="banner" hidden></div>
@@ -662,28 +671,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=61"></script>
-  <script src="js/store.js?v=61"></script>
-  <script src="js/chart.js?v=61"></script>
-  <script src="js/mod-app.js?v=61"></script>
-  <script src="js/mod-tables.js?v=61"></script>
-  <script src="js/mod-events.js?v=61"></script>
-  <script src="js/mod-extras.js?v=61"></script>
-  <script src="js/mod-bets.js?v=61"></script>
-  <script src="js/mod-market.js?v=61"></script>
-  <script src="js/mod-fx.js?v=61"></script>
-  <script src="js/mod-tv.js?v=61"></script>
-  <script src="js/mod-shows.js?v=61"></script>
-  <script src="js/mod-photo.js?v=61"></script>
-  <script src="js/mod-tutorial.js?v=61"></script>
-  <script src="js/mod-loans.js?v=61"></script>
-  <script src="js/mod-missions.js?v=61"></script>
-  <script src="js/mod-porra.js?v=61"></script>
-  <script src="js/mod-games.js?v=61"></script>
-  <script src="js/mod-flappyroom.js?v=61"></script>
-  <script src="js/mod-predict.js?v=61"></script>
-  <script src="js/mod-photowall.js?v=61"></script>
-  <script src="js/mod-roulette.js?v=61"></script>
-  <script src="js/app.js?v=61"></script>
+  <script src="js/config.js?v=62"></script>
+  <script src="js/store.js?v=62"></script>
+  <script src="js/chart.js?v=62"></script>
+  <script src="js/mod-app.js?v=62"></script>
+  <script src="js/mod-tables.js?v=62"></script>
+  <script src="js/mod-events.js?v=62"></script>
+  <script src="js/mod-extras.js?v=62"></script>
+  <script src="js/mod-bets.js?v=62"></script>
+  <script src="js/mod-market.js?v=62"></script>
+  <script src="js/mod-fx.js?v=62"></script>
+  <script src="js/mod-tv.js?v=62"></script>
+  <script src="js/mod-shows.js?v=62"></script>
+  <script src="js/mod-photo.js?v=62"></script>
+  <script src="js/mod-tutorial.js?v=62"></script>
+  <script src="js/mod-loans.js?v=62"></script>
+  <script src="js/mod-missions.js?v=62"></script>
+  <script src="js/mod-porra.js?v=62"></script>
+  <script src="js/mod-games.js?v=62"></script>
+  <script src="js/mod-flappyroom.js?v=62"></script>
+  <script src="js/mod-predict.js?v=62"></script>
+  <script src="js/mod-photowall.js?v=62"></script>
+  <script src="js/mod-roulette.js?v=62"></script>
+  <script src="js/app.js?v=62"></script>
 </body>
 </html>

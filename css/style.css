@@ -240,6 +240,10 @@ input[type="range"] { padding: 0; accent-color: var(--gold); background: none; b
   display: flex; align-items: flex-start; justify-content: center;
 }
 body.locked .modal { z-index: 46; }
+/* Mientras cargan los datos: la cuenta atrás tapa la app (sin contador si aún no se sabe la hora) */
+html.pre-lock #lock[hidden] { display: flex !important; }
+html.pre-lock body { overflow: hidden; }
+html.pre-lock-unknown #lock > * { visibility: hidden; }
 .lock-box { width: 100%; max-width: 440px; margin: auto 0; text-align: center; }
 .lock-title {
   font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; letter-spacing: 2px;
