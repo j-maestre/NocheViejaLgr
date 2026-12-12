@@ -291,7 +291,7 @@
   const allInAmount = (a, b, bal = balances()) => Math.max(0, Math.min(bal[a] || 0, bal[b] || 0));
 
   // 📱 Juegos dentro de la app (módulo de juegos). El reto guarda el nombre; el id se deduce de él.
-  const appGameOf = (name) => { const g = MN.appGames && MN.appGames.list().find((x) => x.name === name); return g ? g.id : (/cron[oó]metro/i.test(name || '') ? 'stopwatch' : null); };
+  const appGameOf = (name) => { const g = MN.appGames && MN.appGames.list(true).find((x) => x.name === name); return g ? g.id : (/cron[oó]metro/i.test(name || '') ? 'stopwatch' : null); };
   const agId = (c) => c.appGame || appGameOf(c.game);
   const isAgGame = (c) => { const id = agId(c); return !!id && id !== 'stopwatch'; };
   // Número de partida de un juego de la app (retos y mesas, por orden de creación): elige su tramo del mazo

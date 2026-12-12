@@ -1065,7 +1065,8 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     pokemon: { icon: '⚫', name: '¿Quién es ese Pokémon?', play: playPokemon },
     logo: { icon: '🏷️', name: 'Logo misterioso', play: playLogo },
     quiz: { icon: '🧠', name: 'Quiz', play: playQuiz },
-    cpp: { icon: '💻', name: 'Quiz de C++', play: playCpp },
+    // off: no sale al elegir juego (duelos y mesas). Quita «off: true» para volver a activarlo.
+    cpp: { icon: '💻', name: 'Quiz de C++', play: playCpp, off: true },
     song: { icon: '🎵', name: 'Adivina la canción', play: playSong },
     flappy: { icon: '🐦', name: 'Flappy con tu cara', play: (G, s, o) => playFlappy(G, s, o) },
     object: { icon: '🔍', name: '¿Qué es esto?', play: playObject },
@@ -1090,7 +1091,7 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   return {
     init(api) {
       MN = api;
-      MN.appGames = { GAMES, play, colorGallery, list: () => Object.entries(GAMES).map(([id, G]) => ({ id, ...G })) };
+      MN.appGames = { GAMES, play, colorGallery, list: (all) => Object.entries(GAMES).filter(([, G]) => all || !G.off).map(([id, G]) => ({ id, ...G })) };
       MN.flappy = { FL, flappyWorld, bird, stepBird, faceDrawer, tilt, scene: flappyScene, open, close, frame, waitClick };
     },
   };
