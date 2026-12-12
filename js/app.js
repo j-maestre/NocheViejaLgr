@@ -1633,7 +1633,7 @@
     $('#reg-toggle').textContent = closed ? '🔓 Abrir inscripciones' : '🔒 Cerrar inscripciones';
     $('#reg-card').classList.toggle('reg-closed', closed);
     const lt = lockTs(); const li = $('#lock-until');
-    if (!li.dataset.touched) li.value = S.settings.lockUntil || '2026-12-27T21:00';
+    if (!li.dataset.touched) li.value = S.settings.lockUntil || '2026-12-29T16:00';
     const left = (ms) => { const d = Math.floor(ms / 86400000); const h = Math.floor(ms / 3600000) % 24; const m = Math.floor(ms / 60000) % 60; return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
     $('#lock-status').innerHTML = lockActive()
       ? `🔒 <b>Bloqueada</b> hasta el <b>${esc(fmtDate(lt))}</b> (quedan ${left(lt - Date.now())}). Todos menos tú ven la cuenta atrás y no pueden apuntarse. Al llegar a cero se abre sola.`
@@ -1966,13 +1966,15 @@
       const v = $('#lock-until').value; const t = v ? new Date(v).getTime() : NaN;
       if (!Number.isFinite(t)) return toast('Pon la fecha y la hora de apertura', 'bad');
       if (t <= Date.now()) return toast('Esa hora ya ha pasado', 'bad');
-      const late = t >= startTs();
+      const sync = $('#lock-sync').checked;
+      const late = !sync && t > startTs();
       const ok = await modal(`<div class="modal-icon">⏳</div><p class="modal-text">¿Bloquear la web hasta el <b>${esc(fmtDate(t))}</b>?</p>
+        ${sync ? '<p class="hint center">🎰 La mesa también empezará a esa hora.</p>' : ''}
         <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil: «🎩 Soy la Banca», abajo del todo, y tu contraseña.</p>
         ${late ? '<p class="hint center">⚠️ Ojo: abriría <b>después</b> de que empiece la partida.</p>' : ''}`, 'Bloquear');
       if (!ok) return;
       delete $('#lock-until').dataset.touched;
-      act(() => Store.saveSettings(Object.assign({}, S.settings, { lockUntil: v })), '🔒 Web bloqueada con cuenta atrás');
+      act(() => Store.saveSettings(Object.assign({}, S.settings, sync ? { lockUntil: v, startDate: v } : { lockUntil: v })), '🔒 Web bloqueada con cuenta atrás');
     });
     $('#lock-off').addEventListener('click', async () => {
       if (!isAdmin()) return;

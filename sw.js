@@ -6,7 +6,7 @@
 //  - Muestra notificaciones: las que pide la propia web y las push
 //    que envían las Cloud Functions con la app cerrada.
 // ============================================================
-const CACHE = 'mn-v63';
+const CACHE = 'mn-v64';
 const SHELL = [
   './', 'index.html', 'manifest.json',
   'css/style.css',

@@ -19,7 +19,7 @@
     startChips: 100,
     minBet: 5,
     loanAmount: 50,
-    startDate: '2026-12-29T00:00', // empieza la partida (llegada a Nochevieja)
+    startDate: '2026-12-29T16:00', // empieza la partida (llegada a la casa rural, cuando se abre la web)
     endDate: '2026-12-31T23:00',
     // Límite de apuesta por tramos. `from` admite fecha (00:00) o fecha y hora.
     limitSchedule: [
