@@ -73,7 +73,7 @@
     if (prev && mine) {
       const msgs = [];
       reqs().forEach((x) => {
-        if (!(x.id in prev) && x.status === 'pending' && MN.isAdmin() && x.player !== mine.id) msgs.push(`🙏 ${MN.esc(MN.player(x.player).name)} pide un préstamo a la Banca${x.msg ? `: «${MN.esc(x.msg)}»` : ''}`);
+        if (!(x.id in prev) && x.status === 'pending' && MN.bankPowers() && x.player !== mine.id) msgs.push(`🙏 ${MN.esc(MN.player(x.player).name)} pide un préstamo a la Banca${x.msg ? `: «${MN.esc(x.msg)}»` : ''}`);
         if (prev[x.id] === 'pending' && x.status === 'denied' && x.player === mine.id) msgs.push('🏦 La Banca ha denegado tu préstamo. Suplica mejor.');
       });
       if (msgs.length) MN.notify(msgs);

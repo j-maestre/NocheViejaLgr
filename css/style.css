@@ -230,6 +230,9 @@ input[type="range"] { padding: 0; accent-color: var(--gold); background: none; b
 }
 .mini.danger { color: var(--red); border-color: rgba(255, 77, 109, .4); }
 .mini.ok { color: var(--neon); border-color: rgba(57, 255, 136, .4); }
+/* 🎩 Opciones de la Banca ocultables */
+.bankui-card { border-color: rgba(255, 209, 102, .35); }
+.bankui-card .hint:empty { display: none; }
 /* 🚫 Expulsados e inscripciones */
 .is-banned { opacity: .7; }
 .tag.tag-ban { background: rgba(255, 77, 109, .15); color: var(--red); border-color: rgba(255, 77, 109, .4); }

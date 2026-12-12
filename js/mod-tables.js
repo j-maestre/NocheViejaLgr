@@ -246,9 +246,9 @@
   // Cuando todos han jugado su turno, la mesa se resuelve sola (gana la puntuación más alta)
   const resolving = new Set();
   function autoResolve() {
-    const mine = MN.me(); if (!mine && !MN.isAdmin()) return;
+    const mine = MN.me(); if (!mine && !MN.bankPowers()) return;
     tables().filter((t) => t.status === 'playing' && t.appGame && t.appGame !== 'flappy' && t.seats.every((x) => agOver(t, x.player)))
-      .filter((t) => MN.isAdmin() || seated(t, mine.id))
+      .filter((t) => MN.bankPowers() || seated(t, mine.id))
       .forEach((t) => {
         if (resolving.has(t.id) || MN.S.txs.some((x) => x.id === 'table_' + t.id)) return;
         resolving.add(t.id);

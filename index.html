@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=57">
+  <link rel="stylesheet" href="css/style.css?v=58">
 </head>
 <body>
   <div id="mode-banner" class="banner" hidden></div>
@@ -272,6 +272,10 @@
         <div data-seg-pane="perfil" data-name="ajustes" hidden>
           <div id="app-card"></div>
           <div class="card"><label class="check-row"><input type="checkbox" id="sound-toggle" checked> 🔊 Sonidos, vibración y confeti</label></div>
+          <div class="card bankui-card" id="bankui-row" hidden>
+            <label class="check-row"><input type="checkbox" id="bankui-toggle" checked> 🎩 Mostrar opciones de la Banca</label>
+            <p class="hint">Apágalo para jugar sin los botones de la Banca por toda la app (anular, forzar ganador, resolver…). Los avisos de préstamos te siguen llegando y la partida funciona igual.</p>
+          </div>
           <details class="fold" data-fold="pf-edit"><summary><span>✏️ Editar perfil</span><b class="fold-n" data-fold-n="pf-edit"></b></summary><div class="fold-body">
             <form id="profile-form" autocomplete="off">
               <label>Nombre<input id="pf-name-input" maxlength="24"></label>
@@ -315,6 +319,13 @@
       <p class="hint">Castigos pendientes por préstamos de la Banca. Mientras no se cumplan, el deudor aparece como <span class="tag moroso">MOROSO</span>.</p>
       <ul id="shame-list" class="feed"></ul>
       </div></details>
+
+      <div id="bank-hidden" class="card bankui-card" hidden>
+        <h3>🎩 Opciones de la Banca ocultas</h3>
+        <p class="hint">Las has ocultado para jugar tranquilo. Puedes volver a mostrarlas aquí o en Perfil → Ajustes.</p>
+        <p class="hint" id="bank-hidden-n"></p>
+        <button type="button" class="btn primary" id="bank-show">🎩 Mostrar opciones de la Banca</button>
+      </div>
 
       <div id="admin-locked" class="card">
         <h3>🔒 Zona de la Banca</h3>
@@ -613,28 +624,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=57"></script>
-  <script src="js/store.js?v=57"></script>
-  <script src="js/chart.js?v=57"></script>
-  <script src="js/mod-app.js?v=57"></script>
-  <script src="js/mod-tables.js?v=57"></script>
-  <script src="js/mod-events.js?v=57"></script>
-  <script src="js/mod-extras.js?v=57"></script>
-  <script src="js/mod-bets.js?v=57"></script>
-  <script src="js/mod-market.js?v=57"></script>
-  <script src="js/mod-fx.js?v=57"></script>
-  <script src="js/mod-tv.js?v=57"></script>
-  <script src="js/mod-shows.js?v=57"></script>
-  <script src="js/mod-photo.js?v=57"></script>
-  <script src="js/mod-tutorial.js?v=57"></script>
-  <script src="js/mod-loans.js?v=57"></script>
-  <script src="js/mod-missions.js?v=57"></script>
-  <script src="js/mod-porra.js?v=57"></script>
-  <script src="js/mod-games.js?v=57"></script>
-  <script src="js/mod-flappyroom.js?v=57"></script>
-  <script src="js/mod-predict.js?v=57"></script>
-  <script src="js/mod-photowall.js?v=57"></script>
-  <script src="js/mod-roulette.js?v=57"></script>
-  <script src="js/app.js?v=57"></script>
+  <script src="js/config.js?v=58"></script>
+  <script src="js/store.js?v=58"></script>
+  <script src="js/chart.js?v=58"></script>
+  <script src="js/mod-app.js?v=58"></script>
+  <script src="js/mod-tables.js?v=58"></script>
+  <script src="js/mod-events.js?v=58"></script>
+  <script src="js/mod-extras.js?v=58"></script>
+  <script src="js/mod-bets.js?v=58"></script>
+  <script src="js/mod-market.js?v=58"></script>
+  <script src="js/mod-fx.js?v=58"></script>
+  <script src="js/mod-tv.js?v=58"></script>
+  <script src="js/mod-shows.js?v=58"></script>
+  <script src="js/mod-photo.js?v=58"></script>
+  <script src="js/mod-tutorial.js?v=58"></script>
+  <script src="js/mod-loans.js?v=58"></script>
+  <script src="js/mod-missions.js?v=58"></script>
+  <script src="js/mod-porra.js?v=58"></script>
+  <script src="js/mod-games.js?v=58"></script>
+  <script src="js/mod-flappyroom.js?v=58"></script>
+  <script src="js/mod-predict.js?v=58"></script>
+  <script src="js/mod-photowall.js?v=58"></script>
+  <script src="js/mod-roulette.js?v=58"></script>
+  <script src="js/app.js?v=58"></script>
 </body>
 </html>

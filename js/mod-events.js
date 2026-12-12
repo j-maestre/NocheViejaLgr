@@ -497,7 +497,7 @@
   async function seedCalendar() {
     const S = MN.S;
     // Partidas ya empezadas: se añaden los eventos nuevos del calendario por defecto (cada uno una sola vez)
-    if (S.settings.eventsSeeded && MN.isAdmin()) {
+    if (S.settings.eventsSeeded && MN.bankPowers()) {
       const done = new Set(S.settings.seededDefaults || (S.settings.eventsSeeded2 ? ['ev-d8', 'ev-d9', 'ev-d10', 'ev-d11'] : []));
       const todo = NEW_DEFAULTS.filter((id) => !done.has(id));
       if (!todo.length) return;
@@ -508,7 +508,7 @@
       await Store.saveSettings(Object.assign({}, S.settings, { seededDefaults: NEW_DEFAULTS }));
       return;
     }
-    if (S.settings.eventsSeeded || !MN.isAdmin() || (S.events || []).length) return;
+    if (S.settings.eventsSeeded || !MN.bankPowers() || (S.events || []).length) return;
     const list = DEFAULT_CALENDAR.map(([id, type, at]) => ({ id, type, at: new Date(at).getTime(), status: 'scheduled', createdAt: Date.now() }));
     await Store.putMany({ events: list });
     await Store.saveSettings(Object.assign({}, S.settings, { eventsSeeded: true, seededDefaults: NEW_DEFAULTS }));

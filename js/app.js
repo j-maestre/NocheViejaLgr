@@ -95,12 +95,17 @@
     if (Store.mode !== 'local' || !bankId()) return false;
     try { return localStorage.getItem('mn_impersonator') === bankId(); } catch (e) { return false; }
   }
-  function isAdmin() {
+  // Poderes de la Banca: lo que su móvil sigue haciendo solo aunque tenga las opciones ocultas
+  function bankPowers() {
     if (!S) return false;
     const b = bankId();
     if (b) { const m = me(); return (!!m && m.id === b) || impersonating(); }
     try { return sessionStorage.getItem('mn_admin') === '1' || adminMem; } catch (e) { return adminMem; }
   }
+  // 🎩 La Banca puede ocultar sus botones y paneles para jugar tranquila (Perfil → Ajustes; se guarda en el móvil)
+  const bankUI = () => { try { return localStorage.getItem('mn_bankui') !== '0'; } catch (e) { return true; } };
+  // Lo que se ve: botones y paneles de la Banca
+  const isAdmin = () => bankPowers() && (!bankId() || bankUI());
 
   // El primer jugador que se registre con el nombre de config.js se convierte en la Banca
   let claimingBank = false;
@@ -1507,7 +1512,15 @@
       </li>`).join('') : '<li class="empty">Nadie debe nada… de momento 😇</li>';
 
     const bank = bankId();
-    $('#admin-locked').hidden = admin;
+    const hiddenUI = !admin && bankPowers();
+    $('#bankui-row').hidden = !(bank && bankPowers());
+    $('#bankui-toggle').checked = admin;
+    $('#bank-hidden').hidden = !hiddenUI;
+    if (hiddenUI) {
+      const n = (S.entries || []).filter((x) => x.kind === 'loanreq' && x.status === 'pending').length;
+      $('#bank-hidden-n').textContent = n ? `🙏 Hay ${n} ${n === 1 ? 'petición' : 'peticiones'} de préstamo esperando.` : '';
+    }
+    $('#admin-locked').hidden = admin || hiddenUI;
     $('#admin-panel').hidden = !admin;
     $('#unlock-form').hidden = !!bank;
     $('#bank-who').innerHTML = bank ? `🎩 La Banca es ${who(bank)}.` : 'Todavía no hay Banca asignada. Entra con el PIN de arranque.';
@@ -1627,8 +1640,8 @@
   function renderAll() {
     if (!S) return;
     sweepExpired();
-    S.challenges.filter(agDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || isAdmin()) finishAg(c); });
-    S.challenges.filter(swDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || isAdmin()) finishSw(c); });
+    S.challenges.filter(agDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || bankPowers()) finishAg(c); });
+    S.challenges.filter(swDone).forEach((c) => { if (c.from === (me() || {}).id || c.to === (me() || {}).id || bankPowers()) finishSw(c); });
     renderImpBanner();
     renderHud();
     renderRanking();
@@ -1867,6 +1880,13 @@
       const done = await act(() => Store.addMany({ players: [p], txs: [init] }), `🪑 ${esc(name)} se sienta a la mesa`);
       if (done) { $('#p-name').value = ''; $('#p-emoji').value = randomEmoji(); }
     });
+    const setBankUI = (on) => {
+      try { localStorage.setItem('mn_bankui', on ? '1' : '0'); } catch (e) { /* nada */ }
+      renderAll(); if (on && isAdmin()) fillSettingsForm();
+      toast(on ? '🎩 Opciones de la Banca visibles' : '🎩 Opciones de la Banca ocultas', 'ok');
+    };
+    $('#bankui-toggle').addEventListener('change', (e) => setBankUI(e.target.checked));
+    $('#bank-show').addEventListener('click', () => setBankUI(true));
     $('#reg-toggle').addEventListener('click', () => {
       if (!isAdmin()) return;
       const closed = !S.settings.regClosed;
@@ -2251,7 +2271,7 @@
     get S() { return S; }, get view() { return view; },
     $, $$, esc, pad, hash, shuffle, lines, HOUR, MEDALS, countUp,
     foldOpen, foldCount, showSeg, swSecs, noChips, needChips, goLoan, toast, modal, act, notify, notifyOn, NOTIF_TYPES, go, renderAll, sweepAll,
-    me, player, who, face, deviceId, isAdmin, bankId, isSpectator, setSpectator,
+    me, player, who, face, deviceId, isAdmin, bankPowers, bankId, isSpectator, setSpectator,
     balances, balancesAt, effects, sortedPlayers, playerStats, achievements, txItem, txLine,
     maxBetFor, pairMax, currentPct, started, ended, startTs, endTs, fmtDate, ago, lastRound, lastRoundTs,
     activeChallenges, challengeBlock, fillPlayerSelect, rankMask, deckNumber,
