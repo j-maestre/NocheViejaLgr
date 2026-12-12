@@ -108,7 +108,7 @@
   const isAdmin = () => bankPowers() && (!bankId() || bankUI());
 
   // ⏳ Web bloqueada con cuenta atrás hasta la hora que ponga la Banca (S.settings.lockUntil).
-  // La Banca pasa siempre; en otro móvil, con el PIN. Al llegar a cero se abre sola.
+  // La Banca pasa siempre; en otro móvil, con su contraseña. Al llegar a cero se abre sola.
   let lockPreview = false; // la Banca mirando lo que ven los demás
   const preLock = () => document.documentElement.classList.contains('pre-lock');
   const lockCached = () => { try { return +localStorage.getItem('mn_lock_until') || 0; } catch (e) { return 0; } };
@@ -117,10 +117,9 @@
     const v = S.settings.lockUntil; const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : 0;
   };
   const lockPass = () => { try { return localStorage.getItem('mn_lockpass') === '1' || sessionStorage.getItem('mn_lockpass') === '1'; } catch (e) { return false; } };
-  // 🎩 ¿Es la contraseña de la Banca? (o el PIN de arranque)
+  // 🎩 ¿Es la contraseña de la Banca? Solo vale la contraseña (el antiguo PIN de arranque ya no sirve)
   async function bankPassOk(v) {
     if (!v) return false;
-    if (S && v === String(S.settings.adminPin)) return true;
     const h = (window.MN_CONFIG || {}).bankPassHash; if (!h || !window.crypto || !crypto.subtle) return false;
     try {
       const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
@@ -1585,7 +1584,7 @@
     $('#admin-locked').hidden = admin || hiddenUI;
     $('#admin-panel').hidden = !admin;
     $('#unlock-form').hidden = !!bank;
-    $('#bank-who').innerHTML = bank ? `🎩 La Banca es ${who(bank)}.` : 'Todavía no hay Banca asignada. Entra con el PIN de arranque.';
+    $('#bank-who').innerHTML = bank ? `🎩 La Banca es ${who(bank)}.` : 'Todavía no hay Banca asignada. Entra con la contraseña de la Banca.';
     $('#lock-btn').hidden = !!bank;
     $$('.local-only').forEach((el) => { el.hidden = Store.mode !== 'local'; });
     if (!admin) return;
@@ -1593,13 +1592,13 @@
     renderPreflight();
     const mine = me();
     $('#bank-info').innerHTML = bank ? `
-      <p>La Banca es ${who(bank)}. Tiene los poderes en cualquier móvil vinculado a ese jugador, sin PIN.</p>
+      <p>La Banca es ${who(bank)}. Tiene los poderes en cualquier móvil vinculado a ese jugador, sin contraseña.</p>
       <div class="row">
         <select id="bank-transfer"><option value="">Traspasar la Banca a…</option>${S.players.filter((p) => p.id !== bank)
           .map((p) => `<option value="${esc(p.id)}">${esc(p.emoji)} ${esc(p.name)}</option>`).join('')}</select>
         <button type="button" class="btn ghost" id="bank-transfer-btn">Traspasar</button>
       </div>` : `
-      <p>No hay Banca asignada: ahora mismo cualquiera con el PIN tiene los poderes.</p>
+      <p>No hay Banca asignada: ahora mismo cualquiera con la contraseña tiene los poderes.</p>
       ${mine ? `<button type="button" class="btn primary" id="bank-claim-btn">🎩 Hacerme la Banca (${esc(mine.name)})</button>`
         : '<p class="hint">Regístrate como jugador para poder ser la Banca.</p>'}`;
 
@@ -1895,12 +1894,12 @@
     // --- Banca: acceso
     $('#unlock-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (bankId()) return toast('Ya hay Banca: el PIN ya no sirve', 'bad');
+      if (bankId()) return toast('Ya hay Banca asignada: entra apuntándote como ella', 'bad');
       if (await bankPassOk($('#pin').value)) {
         setAdmin(true); $('#pin').value = '';
         fillSettingsForm(); renderAll(); toast('🏦 La Banca abre sus puertas', 'ok');
       } else {
-        toast('🚫 PIN incorrecto', 'bad');
+        toast('🚫 Contraseña incorrecta', 'bad');
       }
     });
     $('#lock-btn').addEventListener('click', () => { setAdmin(false); renderAll(); toast('🔒 Banca cerrada'); });
@@ -2083,8 +2082,7 @@
         return m ? { from: m[2] ? `${m[1]}T${m[2].padStart(5, '0')}` : m[1], pct: Number(m[3]) } : null;
       });
       if (sched.some((x) => !x)) return toast('Revisa el formato del límite: AAAA-MM-DD = 10 o AAAA-MM-DD HH:MM = 50', 'bad');
-      const pin = $('#s-pin').value.trim();
-      if (!pin) return toast('El PIN no puede estar vacío', 'bad');
+      const pin = $('#s-pin').value.trim() || S.settings.adminPin || Store.DEFAULTS.adminPin; // ya no se usa para entrar
       const s = {
         startChips: parseInt($('#s-start').value, 10) || Store.DEFAULTS.startChips,
         minBet: parseInt($('#s-min').value, 10) || Store.DEFAULTS.minBet,
