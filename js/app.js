@@ -128,7 +128,9 @@
     } catch (e) { return false; }
   }
   const lockActive = () => Date.now() < lockTs();
-  const isLocked = () => S ? (lockPreview || (lockActive() && !bankPowers() && !lockPass())) : (preLock() && lockActive());
+  // La Banca puede volver a la pantalla de espera (y entrar otra vez con «🎩 Soy la Banca»)
+  const lockBack = () => { try { return localStorage.getItem('mn_lockback') === '1'; } catch (e) { return false; } };
+  const isLocked = () => S ? (lockPreview || (lockActive() && (lockBack() || (!bankPowers() && !lockPass())))) : (preLock() && lockActive());
 
   // El primer jugador que se registre con el nombre de config.js se convierte en la Banca
   let claimingBank = false;
@@ -1502,6 +1504,7 @@
       // Ya hay datos: se recuerda para la próxima vez que se abra (y se quita la tapa provisional)
       if (!lockPreview) { try { localStorage.setItem('mn_lock_until', on ? String(lockTs()) : '0'); } catch (e) { /* nada */ } }
       document.documentElement.classList.remove('pre-lock', 'pre-lock-unknown', 'pre-lock-known');
+      $('#lockback-banner').hidden = $('#w-lock-back').hidden = on || !lockActive();
     }
     // Acaba de llegar a cero delante de alguien: ¡abrimos!
     if (lockShown && !on && !lockPreview && lockTs() && !lockActive()) {
@@ -1999,6 +2002,10 @@
         <p class="hint center">Te aparecerá el icono 🎰 con tus apps. Ábrela siempre desde ahí: en iPhone es la única forma de que te lleguen las notificaciones.</p>`, 'Entendido', 'Cerrar');
     });
     // 🎩 La Banca pasa la cuenta atrás con su contraseña (y, si aún no hay Banca, entra con sus poderes)
+    ['#lock-back', '#w-lock-back'].forEach((sel) => $(sel).addEventListener('click', () => {
+      try { localStorage.setItem('mn_lockback', '1'); localStorage.removeItem('mn_lockpass'); sessionStorage.removeItem('mn_lockpass'); } catch (e) { /* nada */ }
+      renderAll(); window.scrollTo(0, 0);
+    }));
     $('#lock-bank').addEventListener('click', async () => {
       if (lockPreview) return;
       if (!S) return toast('Un segundo, cargando…');
@@ -2006,7 +2013,7 @@
         <input type="password" id="lock-pin" placeholder="Contraseña de la Banca" autocomplete="off" autocapitalize="off">`, 'Entrar');
       if (!ok) return;
       if (await bankPassOk(($('#lock-pin') || {}).value || '')) {
-        try { localStorage.setItem('mn_lockpass', '1'); } catch (e) { /* nada */ }
+        try { localStorage.setItem('mn_lockpass', '1'); localStorage.removeItem('mn_lockback'); } catch (e) { /* nada */ }
         if (!bankId()) setAdmin(true);
         renderAll(); if (isAdmin()) fillSettingsForm();
         toast(me() ? '🎩 Adelante, Banca' : '🎩 Adelante, Banca. Siéntate como Xema para recuperar la Banca', 'ok');

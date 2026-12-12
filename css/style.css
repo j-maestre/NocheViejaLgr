@@ -244,6 +244,7 @@ body.locked .modal { z-index: 46; }
 html.pre-lock #lock[hidden] { display: flex !important; }
 html.pre-lock body { overflow: hidden; }
 html.pre-lock-unknown #lock > * { visibility: hidden; }
+.banner.lockback { background: rgba(245, 197, 66, .1); border-color: rgba(245, 197, 66, .4); color: #ffe39a; }
 .lock-box { width: 100%; max-width: 440px; margin: auto 0; text-align: center; }
 .lock-title {
   font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; letter-spacing: 2px;
