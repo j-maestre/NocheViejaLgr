@@ -1,3 +1,4 @@
+// Mercado Negro: núcleo de la app (API «MN»).
 (function () {
   'use strict';
 
