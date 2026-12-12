@@ -39,6 +39,11 @@ window.MN_CONFIG = {
   // este nombre recibe los poderes de la Banca (regístrate tú antes de
   // pasar el enlace). Déjalo vacío para usar solo el PIN.
   bankName: 'Xema',
+
+  // Contraseña de la Banca para pasar la cuenta atrás («🎩 Soy la Banca») y entrar
+  // en la Banca mientras no hay Banca asignada. Solo se guarda su huella SHA-256:
+  // para cambiarla, calcula el SHA-256 de la nueva y pégalo aquí.
+  bankPassHash: 'e5424f5ced8a2e55b2c1da5759ac9da88b02454f4858b47491bd68681cbf02f8',
 };
 
 // Con "?local" en la dirección se juega en modo local (sin tocar la partida

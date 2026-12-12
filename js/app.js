@@ -111,7 +111,17 @@
   // La Banca pasa siempre; en otro móvil, con el PIN. Al llegar a cero se abre sola.
   let lockPreview = false; // la Banca mirando lo que ven los demás
   const lockTs = () => { const v = S && S.settings.lockUntil; const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : 0; };
-  const lockPass = () => { try { return sessionStorage.getItem('mn_lockpass') === '1'; } catch (e) { return false; } };
+  const lockPass = () => { try { return localStorage.getItem('mn_lockpass') === '1' || sessionStorage.getItem('mn_lockpass') === '1'; } catch (e) { return false; } };
+  // 🎩 ¿Es la contraseña de la Banca? (o el PIN de arranque)
+  async function bankPassOk(v) {
+    if (!v) return false;
+    if (S && v === String(S.settings.adminPin)) return true;
+    const h = (window.MN_CONFIG || {}).bankPassHash; if (!h || !window.crypto || !crypto.subtle) return false;
+    try {
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+      return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('') === h;
+    } catch (e) { return false; }
+  }
   const lockActive = () => Date.now() < lockTs();
   const isLocked = () => !!S && (lockPreview || (lockActive() && !bankPowers() && !lockPass()));
 
@@ -1501,7 +1511,7 @@
     $('#lock-cd').classList.toggle('soon', ms > 0 && ms < 3600000);
     const t = lockTs();
     $('#lock-date').textContent = t ? new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/,? (\d{1,2}:\d{2})$/, ' · $1 h') : '';
-    $('#lock-close').hidden = !lockPreview;
+    $('#lock-close').hidden = !lockPreview; $('#lock-bank').hidden = lockPreview;
     // En la vista previa de la Banca salen siempre los botones, para poder probar las instrucciones
     const inst = !lockPreview && !!(MN.install && MN.install.isStandalone());
     $('#lock-install').hidden = inst; $('#lock-installed').hidden = !inst;
@@ -1869,10 +1879,10 @@
     });
 
     // --- Banca: acceso
-    $('#unlock-form').addEventListener('submit', (e) => {
+    $('#unlock-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (bankId()) return toast('Ya hay Banca: el PIN ya no sirve', 'bad');
-      if ($('#pin').value === String(S.settings.adminPin)) {
+      if (await bankPassOk($('#pin').value)) {
         setAdmin(true); $('#pin').value = '';
         fillSettingsForm(); renderAll(); toast('🏦 La Banca abre sus puertas', 'ok');
       } else {
@@ -1944,7 +1954,7 @@
       if (t <= Date.now()) return toast('Esa hora ya ha pasado', 'bad');
       const late = t >= startTs();
       const ok = await modal(`<div class="modal-icon">⏳</div><p class="modal-text">¿Bloquear la web hasta el <b>${esc(fmtDate(t))}</b>?</p>
-        <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil: toca 5 veces la tragaperras 🎰 y pon el PIN de la Banca.</p>
+        <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil: «🎩 Soy la Banca», abajo del todo, y tu contraseña.</p>
         ${late ? '<p class="hint center">⚠️ Ojo: abriría <b>después</b> de que empiece la partida.</p>' : ''}`, 'Bloquear');
       if (!ok) return;
       delete $('#lock-until').dataset.touched;
@@ -1977,20 +1987,18 @@
         </ol>
         <p class="hint center">Te aparecerá el icono 🎰 con tus apps. Ábrela siempre desde ahí: en iPhone es la única forma de que te lleguen las notificaciones.</p>`, 'Entendido', 'Cerrar');
     });
-    // 🎩 La Banca entra desde otro móvil tocando 5 veces la tragaperras (y su PIN)
-    let logoTaps = [];
-    $('#lock-logo').addEventListener('click', async () => {
-      const now = performance.now(); logoTaps = logoTaps.filter((t) => now - t < 3000).concat(now);
-      if (logoTaps.length < 5 || lockPreview) return;
-      logoTaps = [];
+    // 🎩 La Banca pasa la cuenta atrás con su contraseña (y, si aún no hay Banca, entra con sus poderes)
+    $('#lock-bank').addEventListener('click', async () => {
+      if (lockPreview) return;
       const ok = await modal(`<div class="modal-icon">🎩</div><p class="modal-text">Entrada de la Banca</p>
-        <input type="password" id="lock-pin" inputmode="numeric" placeholder="PIN de la Banca" autocomplete="off">`, 'Entrar');
+        <input type="password" id="lock-pin" placeholder="Contraseña de la Banca" autocomplete="off" autocapitalize="off">`, 'Entrar');
       if (!ok) return;
-      const pin = ($('#lock-pin') || {}).value || '';
-      if (pin && pin === String(S.settings.adminPin)) {
-        try { sessionStorage.setItem('mn_lockpass', '1'); } catch (e) { /* nada */ }
-        renderAll(); toast('🎩 Adelante, Banca', 'ok');
-      } else toast('🚫 PIN incorrecto', 'bad');
+      if (await bankPassOk(($('#lock-pin') || {}).value || '')) {
+        try { localStorage.setItem('mn_lockpass', '1'); } catch (e) { /* nada */ }
+        if (!bankId()) setAdmin(true);
+        renderAll(); if (isAdmin()) fillSettingsForm();
+        toast(me() ? '🎩 Adelante, Banca' : '🎩 Adelante, Banca. Siéntate como Xema para recuperar la Banca', 'ok');
+      } else toast('🚫 Contraseña incorrecta', 'bad');
     });
     $('#reg-toggle').addEventListener('click', () => {
       if (!isAdmin()) return;

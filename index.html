@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=60">
+  <link rel="stylesheet" href="css/style.css?v=61">
 </head>
 <body>
   <div id="mode-banner" class="banner" hidden></div>
@@ -332,7 +332,7 @@
         <p class="hint" id="bank-who"></p>
         <p class="hint">Solo la Banca puede dar préstamos, sentar jugadores, anular movimientos y cambiar las reglas.</p>
         <form id="unlock-form" class="row" autocomplete="off">
-          <input type="password" id="pin" inputmode="numeric" placeholder="PIN de la Banca">
+          <input type="password" id="pin" placeholder="PIN o contraseña de la Banca" autocomplete="off" autocapitalize="off">
           <button class="btn primary" type="submit">Entrar</button>
         </form>
       </div>
@@ -576,6 +576,7 @@
       </div>
       <p class="lock-installed" id="lock-installed" hidden>✅ Ya tienes la app instalada. El día de la apertura, entra desde el icono.</p>
       <button type="button" class="link" id="lock-close" hidden>✕ Cerrar la vista previa</button>
+      <button type="button" class="link lock-bank" id="lock-bank">🎩 Soy la Banca</button>
     </div>
   </div>
 
@@ -661,28 +662,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=60"></script>
-  <script src="js/store.js?v=60"></script>
-  <script src="js/chart.js?v=60"></script>
-  <script src="js/mod-app.js?v=60"></script>
-  <script src="js/mod-tables.js?v=60"></script>
-  <script src="js/mod-events.js?v=60"></script>
-  <script src="js/mod-extras.js?v=60"></script>
-  <script src="js/mod-bets.js?v=60"></script>
-  <script src="js/mod-market.js?v=60"></script>
-  <script src="js/mod-fx.js?v=60"></script>
-  <script src="js/mod-tv.js?v=60"></script>
-  <script src="js/mod-shows.js?v=60"></script>
-  <script src="js/mod-photo.js?v=60"></script>
-  <script src="js/mod-tutorial.js?v=60"></script>
-  <script src="js/mod-loans.js?v=60"></script>
-  <script src="js/mod-missions.js?v=60"></script>
-  <script src="js/mod-porra.js?v=60"></script>
-  <script src="js/mod-games.js?v=60"></script>
-  <script src="js/mod-flappyroom.js?v=60"></script>
-  <script src="js/mod-predict.js?v=60"></script>
-  <script src="js/mod-photowall.js?v=60"></script>
-  <script src="js/mod-roulette.js?v=60"></script>
-  <script src="js/app.js?v=60"></script>
+  <script src="js/config.js?v=61"></script>
+  <script src="js/store.js?v=61"></script>
+  <script src="js/chart.js?v=61"></script>
+  <script src="js/mod-app.js?v=61"></script>
+  <script src="js/mod-tables.js?v=61"></script>
+  <script src="js/mod-events.js?v=61"></script>
+  <script src="js/mod-extras.js?v=61"></script>
+  <script src="js/mod-bets.js?v=61"></script>
+  <script src="js/mod-market.js?v=61"></script>
+  <script src="js/mod-fx.js?v=61"></script>
+  <script src="js/mod-tv.js?v=61"></script>
+  <script src="js/mod-shows.js?v=61"></script>
+  <script src="js/mod-photo.js?v=61"></script>
+  <script src="js/mod-tutorial.js?v=61"></script>
+  <script src="js/mod-loans.js?v=61"></script>
+  <script src="js/mod-missions.js?v=61"></script>
+  <script src="js/mod-porra.js?v=61"></script>
+  <script src="js/mod-games.js?v=61"></script>
+  <script src="js/mod-flappyroom.js?v=61"></script>
+  <script src="js/mod-predict.js?v=61"></script>
+  <script src="js/mod-photowall.js?v=61"></script>
+  <script src="js/mod-roulette.js?v=61"></script>
+  <script src="js/app.js?v=61"></script>
 </body>
 </html>
