@@ -107,6 +107,14 @@
   // Lo que se ve: botones y paneles de la Banca
   const isAdmin = () => bankPowers() && (!bankId() || bankUI());
 
+  // ⏳ Web bloqueada con cuenta atrás hasta la hora que ponga la Banca (S.settings.lockUntil).
+  // La Banca pasa siempre; en otro móvil, con el PIN. Al llegar a cero se abre sola.
+  let lockPreview = false; // la Banca mirando lo que ven los demás
+  const lockTs = () => { const v = S && S.settings.lockUntil; const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : 0; };
+  const lockPass = () => { try { return sessionStorage.getItem('mn_lockpass') === '1'; } catch (e) { return false; } };
+  const lockActive = () => Date.now() < lockTs();
+  const isLocked = () => !!S && (lockPreview || (lockActive() && !bankPowers() && !lockPass()));
+
   // El primer jugador que se registre con el nombre de config.js se convierte en la Banca
   let claimingBank = false;
   function ensureBank() {
@@ -1470,8 +1478,34 @@
   // ============================================================
   //  RENDER: BIENVENIDA
   // ============================================================
+  let lockShown = false;
+  function renderLock() {
+    const el = $('#lock'); if (!el || !S) return;
+    const on = isLocked() && !peekRules;
+    // Acaba de llegar a cero delante de alguien: ¡abrimos!
+    if (lockShown && !on && !lockPreview && lockTs() && !lockActive()) {
+      lockShown = false;
+      if (MN.fx) { MN.fx.play('win'); MN.fx.confetti({ count: 260, duration: 4000 }); }
+      toast('🎰 ¡El Mercado Negro ha abierto sus puertas! Siéntate a la mesa', 'ok');
+      renderAll(); return;
+    }
+    lockShown = on && !lockPreview;
+    el.hidden = !on;
+    document.body.classList.toggle('locked', on);
+    if (!on) return;
+    document.body.classList.add('no-scroll');
+    const ms = Math.max(0, lockTs() - Date.now());
+    const d = Math.floor(ms / 86400000); const h = Math.floor(ms / 3600000) % 24; const m = Math.floor(ms / 60000) % 60; const sec = Math.floor(ms / 1000) % 60;
+    const box = (n, label, cls = '') => `<div class="${cls}"><b>${pad(n)}</b><span>${label}</span></div>`;
+    $('#lock-cd').innerHTML = box(d, d === 1 ? 'día' : 'días') + box(h, 'horas') + box(m, 'min') + box(sec, 'seg', 'sec');
+    $('#lock-cd').classList.toggle('soon', ms > 0 && ms < 3600000);
+    const t = lockTs();
+    $('#lock-date').textContent = t ? new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/,? (\d{1,2}:\d{2})$/, ' · $1 h') : '';
+    $('#lock-bank').hidden = lockPreview; $('#lock-close').hidden = !lockPreview;
+  }
+
   function renderWelcome() {
-    const show = !me() && !isSpectator() && !peekRules && !MODULES.some((m) => m.hidesWelcome && m.hidesWelcome());
+    const show = !me() && !isSpectator() && !peekRules && !isLocked() && !MODULES.some((m) => m.hidesWelcome && m.hidesWelcome());
     const w = $('#welcome');
     if (show && w.hidden) {
       // Se abre: estado inicial limpio
@@ -1490,6 +1524,7 @@
     if (closed && !$('#w-register').hidden) { $('#w-register').hidden = true; $('#w-intro').hidden = ban; }
     w.hidden = !show;
     document.body.classList.toggle('no-scroll', show);
+    renderLock();
     const sel = $('#rc-player'); const v = sel.value;
     sel.innerHTML = '<option value="">Elegir…</option>' + S.players.map((p) => `<option value="${esc(p.id)}">${esc(p.emoji)} ${esc(p.name)}</option>`).join('');
     if (S.players.some((p) => p.id === v)) sel.value = v;
@@ -1570,6 +1605,16 @@
       : '🔓 <b>Abiertas.</b> Cualquiera con el enlace puede apuntarse. Ciérralas cuando estéis todos.';
     $('#reg-toggle').textContent = closed ? '🔓 Abrir inscripciones' : '🔒 Cerrar inscripciones';
     $('#reg-card').classList.toggle('reg-closed', closed);
+    const lt = lockTs(); const li = $('#lock-until');
+    if (!li.dataset.touched) li.value = S.settings.lockUntil || '2026-12-27T21:00';
+    const left = (ms) => { const d = Math.floor(ms / 86400000); const h = Math.floor(ms / 3600000) % 24; const m = Math.floor(ms / 60000) % 60; return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+    $('#lock-status').innerHTML = lockActive()
+      ? `🔒 <b>Bloqueada</b> hasta el <b>${esc(fmtDate(lt))}</b> (quedan ${left(lt - Date.now())}). Todos menos tú ven la cuenta atrás y no pueden apuntarse. Al llegar a cero se abre sola.`
+      : lt ? `🔓 Se abrió el ${esc(fmtDate(lt))}. Puedes poner otra fecha si quieres volver a bloquearla.`
+        : '🔓 <b>Sin bloqueo.</b> Pon la fecha y hora de apertura: hasta entonces todos menos tú verán una cuenta atrás y no podrán apuntarse.';
+    $('#lock-off').hidden = !lockActive();
+    $('#lock-set').textContent = lockActive() ? '🔒 Cambiar la hora' : '🔒 Bloquear hasta entonces';
+    $('#lock-card').classList.toggle('reg-closed', lockActive());
   }
 
   // ✈️ Revisión antes de la partida: avisa a la Banca si las fechas no son las de Nochevieja
@@ -1718,6 +1763,7 @@
   // ============================================================
   function tick() {
     if (!S) return;
+    renderLock();
     checkBroke();
     const pre = !started();
     const ms = (pre ? startTs() : endTs()) - Date.now();
@@ -1887,6 +1933,38 @@
     };
     $('#bankui-toggle').addEventListener('change', (e) => setBankUI(e.target.checked));
     $('#bank-show').addEventListener('click', () => setBankUI(true));
+    $('#lock-until').addEventListener('input', (e) => { e.target.dataset.touched = '1'; });
+    $('#lock-set').addEventListener('click', async () => {
+      if (!isAdmin()) return;
+      const v = $('#lock-until').value; const t = v ? new Date(v).getTime() : NaN;
+      if (!Number.isFinite(t)) return toast('Pon la fecha y la hora de apertura', 'bad');
+      if (t <= Date.now()) return toast('Esa hora ya ha pasado', 'bad');
+      const late = t >= startTs();
+      const ok = await modal(`<div class="modal-icon">⏳</div><p class="modal-text">¿Bloquear la web hasta el <b>${esc(fmtDate(t))}</b>?</p>
+        <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil puedes pasar con el PIN de la Banca (🎩 abajo del todo).</p>
+        ${late ? '<p class="hint center">⚠️ Ojo: abriría <b>después</b> de que empiece la partida.</p>' : ''}`, 'Bloquear');
+      if (!ok) return;
+      delete $('#lock-until').dataset.touched;
+      act(() => Store.saveSettings(Object.assign({}, S.settings, { lockUntil: v })), '🔒 Web bloqueada con cuenta atrás');
+    });
+    $('#lock-off').addEventListener('click', async () => {
+      if (!isAdmin()) return;
+      const ok = await modal('<div class="modal-icon">🔓</div><p class="modal-text">¿Quitar el bloqueo ya?</p><p class="hint center">La web se abre ahora mismo para todos.</p>', 'Abrir ya');
+      if (ok) act(() => Store.saveSettings(Object.assign({}, S.settings, { lockUntil: '' })), '🔓 Web abierta');
+    });
+    $('#lock-preview').addEventListener('click', () => { lockPreview = true; renderLock(); });
+    $('#lock-close').addEventListener('click', () => { lockPreview = false; renderAll(); });
+    $('#lock-rules').addEventListener('click', () => { lockPreview = false; peekRules = true; renderWelcome(); go('normas'); });
+    $('#lock-bank').addEventListener('click', async () => {
+      const ok = await modal(`<div class="modal-icon">🎩</div><p class="modal-text">Entrada de la Banca</p>
+        <input type="password" id="lock-pin" inputmode="numeric" placeholder="PIN de la Banca" autocomplete="off">`, 'Entrar');
+      if (!ok) return;
+      const pin = ($('#lock-pin') || {}).value || '';
+      if (pin && pin === String(S.settings.adminPin)) {
+        try { sessionStorage.setItem('mn_lockpass', '1'); } catch (e) { /* nada */ }
+        renderAll(); toast('🎩 Adelante, Banca', 'ok');
+      } else toast('🚫 PIN incorrecto', 'bad');
+    });
     $('#reg-toggle').addEventListener('click', () => {
       if (!isAdmin()) return;
       const closed = !S.settings.regClosed;

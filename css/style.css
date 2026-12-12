@@ -230,6 +230,38 @@ input[type="range"] { padding: 0; accent-color: var(--gold); background: none; b
 }
 .mini.danger { color: var(--red); border-color: rgba(255, 77, 109, .4); }
 .mini.ok { color: var(--neon); border-color: rgba(57, 255, 136, .4); }
+/* ⏳ Web bloqueada con cuenta atrás */
+.lock {
+  position: fixed; inset: 0; z-index: 45; overflow-y: auto; padding: 24px 16px;
+  background:
+    radial-gradient(700px 400px at 50% 0, rgba(245, 197, 66, .2), transparent 70%),
+    radial-gradient(1200px 800px at 50% 0, var(--felt), transparent 75%),
+    var(--bg);
+  display: flex; align-items: flex-start; justify-content: center;
+}
+body.locked .modal { z-index: 46; }
+.lock-box { width: 100%; max-width: 440px; margin: auto 0; text-align: center; }
+.lock-title {
+  font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; letter-spacing: 2px;
+  font-size: 54px; line-height: 1; margin: 8px 0 4px; color: var(--gold); text-shadow: 0 0 22px rgba(245, 197, 66, .5);
+}
+.lock-pitch { font-size: 17px; margin: 6px 0 16px; }
+.lock-cd { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 360px; margin: 0 auto; }
+.lock-cd div { padding: 12px 0 9px; border-radius: 14px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(245, 197, 66, .35); box-shadow: inset 0 0 22px rgba(245, 197, 66, .1); }
+.lock-cd b { display: block; font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; font-size: 48px; line-height: 1; color: var(--gold); text-shadow: 0 0 18px rgba(245, 197, 66, .5); font-variant-numeric: tabular-nums; }
+.lock-cd span { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.lock-cd .sec b { animation: lockTick 1s ease-out; }
+.lock-cd.soon div { border-color: rgba(255, 77, 109, .55); }
+.lock-cd.soon b { color: var(--red); text-shadow: 0 0 18px rgba(255, 77, 109, .6); }
+@keyframes lockTick { from { transform: scale(1.15); } 40% { transform: none; } }
+.lock-date { margin: 12px 0 18px; font-weight: 700; color: var(--gold); }
+.lock-date::first-letter { text-transform: uppercase; }
+.lock-teasers { list-style: none; padding: 0; margin: 0 auto 14px; max-width: 360px; display: grid; gap: 8px; text-align: left; }
+.lock-teasers li { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); font-size: 15px; }
+.lock-hint { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+.lock-bank { opacity: .35; font-size: 18px; text-decoration: none; margin-top: 10px; }
+#lock-card.reg-closed { border-color: rgba(255, 77, 109, .45); }
+@media (prefers-reduced-motion: reduce) { .lock-cd .sec b { animation: none; } }
 /* 🎩 Opciones de la Banca ocultables */
 .bankui-card { border-color: rgba(255, 209, 102, .35); }
 .bankui-card .hint:empty { display: none; }

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=58">
+  <link rel="stylesheet" href="css/style.css?v=59">
 </head>
 <body>
   <div id="mode-banner" class="banner" hidden></div>
@@ -418,6 +418,17 @@
             <button type="button" class="btn ghost" id="reg-toggle">🔒 Cerrar inscripciones</button>
           </div>
 
+          <div class="card" id="lock-card">
+            <h3>⏳ Cuenta atrás de apertura</h3>
+            <p class="hint" id="lock-status"></p>
+            <label>La web se abre el<input type="datetime-local" id="lock-until"></label>
+            <div class="row wrap">
+              <button type="button" class="btn primary" id="lock-set">🔒 Bloquear hasta entonces</button>
+              <button type="button" class="btn ghost" id="lock-off" hidden>🔓 Abrir ya</button>
+              <button type="button" class="btn ghost" id="lock-preview">👀 Ver lo que ven</button>
+            </div>
+          </div>
+
           <div class="card">
             <h3>🪑 Sentar a un jugador</h3>
             <form id="player-form" autocomplete="off">
@@ -543,6 +554,29 @@
   </nav>
 
   <!-- ============ BIENVENIDA / REGISTRO ============ -->
+  <!-- ⏳ Web bloqueada con cuenta atrás hasta la apertura -->
+  <div id="lock" class="lock" hidden>
+    <div class="lock-box">
+      <div class="welcome-logo">🎰</div>
+      <div class="welcome-kicker">Nochevieja 2026</div>
+      <h2 class="lock-title">Mercado Negro</h2>
+      <p class="lock-pitch">El casino clandestino abre sus puertas en…</p>
+      <div class="lock-cd" id="lock-cd"></div>
+      <p class="lock-date" id="lock-date"></p>
+      <ul class="lock-teasers">
+        <li>⚔️ Retos entre vosotros, con fichas de verdad en juego</li>
+        <li>🎱 Bingo, lotería, un dictador, la expropiación comunista…</li>
+        <li>🎩 Y una Banca que siempre gana</li>
+      </ul>
+      <p class="lock-hint">Cuando llegue a cero, vuelve aquí y siéntate a la mesa. Ve pensando tu nombre de jugador 😈</p>
+      <div class="welcome-links">
+        <button type="button" class="link" id="lock-rules">📖 Leer las normas mientras tanto</button>
+        <button type="button" class="link" id="lock-close" hidden>✕ Cerrar la vista previa</button>
+        <button type="button" class="link lock-bank" id="lock-bank" aria-label="Entrada de la Banca">🎩</button>
+      </div>
+    </div>
+  </div>
+
   <div id="welcome" class="welcome" hidden>
     <div class="welcome-box">
       <div class="welcome-logo">🎰</div>
@@ -624,28 +658,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=58"></script>
-  <script src="js/store.js?v=58"></script>
-  <script src="js/chart.js?v=58"></script>
-  <script src="js/mod-app.js?v=58"></script>
-  <script src="js/mod-tables.js?v=58"></script>
-  <script src="js/mod-events.js?v=58"></script>
-  <script src="js/mod-extras.js?v=58"></script>
-  <script src="js/mod-bets.js?v=58"></script>
-  <script src="js/mod-market.js?v=58"></script>
-  <script src="js/mod-fx.js?v=58"></script>
-  <script src="js/mod-tv.js?v=58"></script>
-  <script src="js/mod-shows.js?v=58"></script>
-  <script src="js/mod-photo.js?v=58"></script>
-  <script src="js/mod-tutorial.js?v=58"></script>
-  <script src="js/mod-loans.js?v=58"></script>
-  <script src="js/mod-missions.js?v=58"></script>
-  <script src="js/mod-porra.js?v=58"></script>
-  <script src="js/mod-games.js?v=58"></script>
-  <script src="js/mod-flappyroom.js?v=58"></script>
-  <script src="js/mod-predict.js?v=58"></script>
-  <script src="js/mod-photowall.js?v=58"></script>
-  <script src="js/mod-roulette.js?v=58"></script>
-  <script src="js/app.js?v=58"></script>
+  <script src="js/config.js?v=59"></script>
+  <script src="js/store.js?v=59"></script>
+  <script src="js/chart.js?v=59"></script>
+  <script src="js/mod-app.js?v=59"></script>
+  <script src="js/mod-tables.js?v=59"></script>
+  <script src="js/mod-events.js?v=59"></script>
+  <script src="js/mod-extras.js?v=59"></script>
+  <script src="js/mod-bets.js?v=59"></script>
+  <script src="js/mod-market.js?v=59"></script>
+  <script src="js/mod-fx.js?v=59"></script>
+  <script src="js/mod-tv.js?v=59"></script>
+  <script src="js/mod-shows.js?v=59"></script>
+  <script src="js/mod-photo.js?v=59"></script>
+  <script src="js/mod-tutorial.js?v=59"></script>
+  <script src="js/mod-loans.js?v=59"></script>
+  <script src="js/mod-missions.js?v=59"></script>
+  <script src="js/mod-porra.js?v=59"></script>
+  <script src="js/mod-games.js?v=59"></script>
+  <script src="js/mod-flappyroom.js?v=59"></script>
+  <script src="js/mod-predict.js?v=59"></script>
+  <script src="js/mod-photowall.js?v=59"></script>
+  <script src="js/mod-roulette.js?v=59"></script>
+  <script src="js/app.js?v=59"></script>
 </body>
 </html>
