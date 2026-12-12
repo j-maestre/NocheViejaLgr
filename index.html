@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=59">
+  <link rel="stylesheet" href="css/style.css?v=60">
 </head>
 <body>
   <div id="mode-banner" class="banner" hidden></div>
@@ -300,7 +300,7 @@
           </div></details>
           <details class="fold tv-help" data-fold="pf-tv">
             <summary><span>📺 Ponerla en la tele</span></summary><div class="fold-body">
-            <p>La app tiene un <b>modo TV</b> para proyectar: ranking en grande, eventos, retos en juego y, al cerrar la mesa, la ceremonia y el resumen solos.</p>
+            <p>La app tiene un <b>modo TV</b> para proyectar: ranking en directo, mesas activas, eventos, el resultado de cada duelo, mesa o evento al terminar y, al cerrar la mesa, la ceremonia y el resumen solos.</p>
             <ol class="tut-list">
               <li><b>Smart TV o portátil con HDMI</b> (lo mejor): abre en su navegador esta dirección y déjalo en pantalla completa:<br><code id="tv-url"></code></li>
               <li><b>Chromecast / «Enviar pantalla»</b> desde un Android, o <b>AirPlay</b> desde un iPhone: abre el modo TV en ese móvil y duplica la pantalla (ese móvil queda ocupado).</li>
@@ -350,6 +350,13 @@
         <!-- 🎩 Gestión del día a día: préstamos, ajustes y duelos sin móvil -->
         <div data-seg-pane="banca" data-name="gestion">
           <div class="card bank-card" id="loanreq-admin" hidden></div>
+
+          <div class="card tv-card">
+            <h3>📺 Modo TV</h3>
+            <p class="hint">Para la tele de la casa rural: ranking en directo, mesas activas, el próximo evento y, cada vez que termina un duelo, una mesa o un evento, el resultado en grande unos segundos. Al cerrar la mesa, la ceremonia sale sola.</p>
+            <p class="hint">En la tele: abre la web en su navegador y toca <b>«📺 Poner en modo TV»</b> abajo del todo en la bienvenida (o entra en <code class="tv-url-inline"></code>).</p>
+            <button type="button" class="btn primary" data-tv>📺 Abrir modo TV aquí</button>
+          </div>
 
           <details class="fold" data-fold="ba-loan"><summary><span>💸 Conceder préstamo</span><b class="fold-n" data-fold-n="ba-loan"></b></summary><div class="fold-body">
             <p class="hint">Solo para quien está en la ruina (menos fichas que la apuesta mínima).</p>
@@ -557,23 +564,18 @@
   <!-- ⏳ Web bloqueada con cuenta atrás hasta la apertura -->
   <div id="lock" class="lock" hidden>
     <div class="lock-box">
-      <div class="welcome-logo">🎰</div>
+      <div class="welcome-logo" id="lock-logo">🎰</div>
       <div class="welcome-kicker">Nochevieja 2026</div>
       <h2 class="lock-title">Mercado Negro</h2>
-      <p class="lock-pitch">El casino clandestino abre sus puertas en…</p>
+      <p class="lock-pitch">Abre sus puertas en…</p>
       <div class="lock-cd" id="lock-cd"></div>
       <p class="lock-date" id="lock-date"></p>
-      <ul class="lock-teasers">
-        <li>⚔️ Retos entre vosotros, con fichas de verdad en juego</li>
-        <li>🎱 Bingo, lotería, un dictador, la expropiación comunista…</li>
-        <li>🎩 Y una Banca que siempre gana</li>
-      </ul>
-      <p class="lock-hint">Cuando llegue a cero, vuelve aquí y siéntate a la mesa. Ve pensando tu nombre de jugador 😈</p>
-      <div class="welcome-links">
-        <button type="button" class="link" id="lock-rules">📖 Leer las normas mientras tanto</button>
-        <button type="button" class="link" id="lock-close" hidden>✕ Cerrar la vista previa</button>
-        <button type="button" class="link lock-bank" id="lock-bank" aria-label="Entrada de la Banca">🎩</button>
+      <div class="lock-install" id="lock-install">
+        <button type="button" class="btn primary" id="lock-android">🤖 Instalar en Android</button>
+        <button type="button" class="btn primary" id="lock-iphone">🍎 Instalar en iPhone</button>
       </div>
+      <p class="lock-installed" id="lock-installed" hidden>✅ Ya tienes la app instalada. El día de la apertura, entra desde el icono.</p>
+      <button type="button" class="link" id="lock-close" hidden>✕ Cerrar la vista previa</button>
     </div>
   </div>
 
@@ -591,6 +593,7 @@
           <button type="button" class="link" id="w-to-recover-2" onclick="document.getElementById('w-to-recover').click()">Ya tengo jugador (otro móvil, borré datos…)</button>
           <button type="button" class="link" onclick="document.getElementById('w-spectate').click()">Solo quiero mirar 👀</button>
           <button type="button" class="link" onclick="document.getElementById('w-rules').click()">📖 Leer las normas</button>
+          <button type="button" class="link" data-tv>📺 Poner en modo TV (para la tele)</button>
         </div>
       </div>
 
@@ -658,28 +661,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=59"></script>
-  <script src="js/store.js?v=59"></script>
-  <script src="js/chart.js?v=59"></script>
-  <script src="js/mod-app.js?v=59"></script>
-  <script src="js/mod-tables.js?v=59"></script>
-  <script src="js/mod-events.js?v=59"></script>
-  <script src="js/mod-extras.js?v=59"></script>
-  <script src="js/mod-bets.js?v=59"></script>
-  <script src="js/mod-market.js?v=59"></script>
-  <script src="js/mod-fx.js?v=59"></script>
-  <script src="js/mod-tv.js?v=59"></script>
-  <script src="js/mod-shows.js?v=59"></script>
-  <script src="js/mod-photo.js?v=59"></script>
-  <script src="js/mod-tutorial.js?v=59"></script>
-  <script src="js/mod-loans.js?v=59"></script>
-  <script src="js/mod-missions.js?v=59"></script>
-  <script src="js/mod-porra.js?v=59"></script>
-  <script src="js/mod-games.js?v=59"></script>
-  <script src="js/mod-flappyroom.js?v=59"></script>
-  <script src="js/mod-predict.js?v=59"></script>
-  <script src="js/mod-photowall.js?v=59"></script>
-  <script src="js/mod-roulette.js?v=59"></script>
-  <script src="js/app.js?v=59"></script>
+  <script src="js/config.js?v=60"></script>
+  <script src="js/store.js?v=60"></script>
+  <script src="js/chart.js?v=60"></script>
+  <script src="js/mod-app.js?v=60"></script>
+  <script src="js/mod-tables.js?v=60"></script>
+  <script src="js/mod-events.js?v=60"></script>
+  <script src="js/mod-extras.js?v=60"></script>
+  <script src="js/mod-bets.js?v=60"></script>
+  <script src="js/mod-market.js?v=60"></script>
+  <script src="js/mod-fx.js?v=60"></script>
+  <script src="js/mod-tv.js?v=60"></script>
+  <script src="js/mod-shows.js?v=60"></script>
+  <script src="js/mod-photo.js?v=60"></script>
+  <script src="js/mod-tutorial.js?v=60"></script>
+  <script src="js/mod-loans.js?v=60"></script>
+  <script src="js/mod-missions.js?v=60"></script>
+  <script src="js/mod-porra.js?v=60"></script>
+  <script src="js/mod-games.js?v=60"></script>
+  <script src="js/mod-flappyroom.js?v=60"></script>
+  <script src="js/mod-predict.js?v=60"></script>
+  <script src="js/mod-photowall.js?v=60"></script>
+  <script src="js/mod-roulette.js?v=60"></script>
+  <script src="js/app.js?v=60"></script>
 </body>
 </html>

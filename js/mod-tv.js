@@ -15,18 +15,21 @@
   function renderTV() {
     const el = MN.$('#tv'); if (!el) return;
     document.body.classList.toggle('tv-mode', isTV());
-    if (!isTV()) { el.hidden = true; return; }
+    if (!isTV()) { if (!el.hidden) leaveTV(); el.hidden = true; return; }
     el.hidden = false;
     const S = MN.S; const bal = MN.balances(); const esc = MN.esc;
     const sorted = MN.sortedPlayers(bal);
     const mask = MN.rankMask();
-    const rows = sorted.slice(0, 10).map((p, i) => {
+    const rows = sorted.map((p, i) => {
       if (mask) return `<li class="tv-row masked ${i === 0 ? 'first' : ''}"><span class="tv-pos">${i < 3 ? MN.MEDALS[i] : i + 1}</span><span class="tv-emoji">${mask.icon}</span><span class="tv-name">${mask.name}</span><span class="tv-chips">${bal[p.id]}</span></li>`;
       const st = MN.playerStats(p.id);
       const fire = st.streakWin && st.streak >= 3 ? `<span class="fire lvl-${st.streak >= 7 ? 3 : st.streak >= 5 ? 2 : 1}"><span class="flame">🔥</span>${st.streak}</span>` : '';
-      return `<li class="tv-row ${i === 0 ? 'first' : ''}"><span class="tv-pos">${i < 3 ? MN.MEDALS[i] : i + 1}</span>
-        <span class="tv-emoji">${MN.face(p)}</span><span class="tv-name">${esc(p.name)} ${fire}</span><span class="tv-chips">${bal[p.id]}</span></li>`;
+      const d = prevBal && prevBal[p.id] != null ? bal[p.id] - prevBal[p.id] : 0;
+      return `<li class="tv-row ${i === 0 ? 'first' : ''} ${d > 0 ? 'up' : d < 0 ? 'down' : ''}"><span class="tv-pos">${i < 3 ? MN.MEDALS[i] : i + 1}</span>
+        <span class="tv-emoji">${MN.face(p)}</span><span class="tv-name">${esc(p.name)} ${fire}</span><span class="tv-chips">${bal[p.id]}${d ? `<span class="tv-delta">${d > 0 ? '+' : ''}${d}</span>` : ''}</span></li>`;
     }).join('');
+    if (!mask) prevBal = Object.assign({}, bal);
+    const dense = sorted.length > 14 ? 'denser' : sorted.length > 10 ? 'dense' : '';
 
     // Evento actual o próximo
     let evHtml = '';
@@ -44,27 +47,53 @@
     }
 
     // En juego: retos aceptados y mesas en marcha
+    const f = (id) => `<span class="tv-f">${MN.face(MN.player(id))}</span>`;
+    const nm = (id) => `${f(id)}${esc(MN.player(id).name)}`;
+    const match = (k, people, sub, pot, cls = '') => `<li class="tv-match ${cls}"><span class="tv-match-k">${k}</span><span class="tv-match-p">${people}</span><span class="tv-match-g">${sub}</span><b>${pot}</b></li>`;
     const live = [
-      ...MN.activeChallenges().filter((c) => c.status !== 'pending').map((c) => `<li>⚔️ ${esc(MN.player(c.from).emoji)} ${esc(MN.player(c.from).name)} <b>vs</b> ${esc(MN.player(c.to).emoji)} ${esc(MN.player(c.to).name)} · ${esc(c.game)} · <b>${c.amount}</b></li>`),
-      ...(S.tables || []).filter((t) => t.status === 'playing' || t.status === 'reported').map((t) => `<li>🃏 ${esc(t.game)} · ${t.seats.length} jugadores · bote <b>${t.buyIn * t.seats.length}</b></li>`),
+      ...MN.activeChallenges().filter((c) => c.status !== 'pending').map((c) => match(c.allIn ? '💣' : '⚔️', `${nm(c.from)} <i>vs</i> ${nm(c.to)}`, `${esc(c.game)}${c.status === 'reported' ? ' · ⏳ confirmando resultado' : ''}`, c.amount)),
+      ...(S.tables || []).filter((t) => t.status === 'playing' || t.status === 'reported').map((t) => match('🃏', (t.seats || []).map((x) => f(x.player)).join(''), `Mesa de ${esc(t.game)} · ${t.seats.length} jugadores`, t.buyIn * t.seats.length)),
+      ...(S.tables || []).filter((t) => t.status === 'open').map((t) => match('🪑', (t.seats || []).map((x) => f(x.player)).join(''), `Mesa de ${esc(t.game)} abierta · entrada ${t.buyIn}`, t.buyIn * (t.seats || []).length, 'open')),
     ];
 
     const feed = S.txs.filter((t) => !t.voided && t.type !== 'init').slice(-10).reverse().map((t) => `<span class="tv-tick">${MN.txLine(t).icon} ${MN.txLine(t).text.replace(/<(?!\/?b>)[^>]+>/g, '')}</span>`).join('');
 
     el.innerHTML = `
       <button type="button" class="tv-exit" id="tv-exit" title="Salir del modo TV">✕</button>
+      <button type="button" class="tv-exit tv-full" id="tv-full" title="Pantalla completa">⛶</button>
       <div class="tv-grid">
-        <section class="tv-rank"><h2>${mask ? '☭ Ranking censurado' : '🏆 Ranking'}</h2><ol>${rows || '<li class="muted">Sin jugadores</li>'}</ol></section>
+        <section class="tv-rank"><h2>${mask ? '☭ Ranking censurado' : '🏆 Ranking en directo'}</h2><ol class="${dense}">${rows || '<li class="muted">Sin jugadores</li>'}</ol></section>
         <section class="tv-side">
           <div class="tv-countdown" id="tv-countdown"></div>
           <div class="tv-limit">🎯 Apuesta máxima: <b>${MN.currentPct()}%</b></div>
           ${evHtml}
-          <div class="tv-live"><h3>🔥 Jugándose ahora</h3><ul>${live.join('') || '<li class="muted">Nada… ¡a retarse!</li>'}</ul></div>
+          <div class="tv-live"><h3>🔥 Mesas activas${live.length ? ` · ${live.length}` : ''}</h3><ul class="tv-matches">${live.join('') || '<li class="muted">Nada en juego… ¡a retarse!</li>'}</ul></div>
         </section>
       </div>
       <div class="tv-ticker"><div class="tv-ticker-inner">${feed}${feed}</div></div>`;
     tickTV();
+    keepAwake(true);
   }
+
+  let prevBal = null; // para el destello de quien gana o pierde fichas
+  function leaveTV() {
+    prevBal = null;
+    keepAwake(false);
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* nada */ }
+  }
+
+  // La tele no se apaga sola mientras está en modo TV (si el navegador lo permite)
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+      if (!on && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+    } catch (e) { wakeLock = null; }
+  }
+  const fullscreen = () => { try { const d = document.documentElement; if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().catch(() => {}); } catch (e) { /* nada */ } };
 
   function tickTV() {
     const el = MN.$('#tv-countdown'); if (!el || !MN.S) return;
@@ -356,9 +385,11 @@
     init(api) {
       MN = api;
       window.addEventListener('hashchange', () => { if (MN.S) MN.renderAll(); });
+      document.addEventListener('visibilitychange', () => { if (isTV()) keepAwake(true); });
       document.addEventListener('click', (e) => {
         if (e.target.closest('#tv-exit')) { history.replaceState(null, '', location.pathname); MN.renderAll(); }
-        if (e.target.closest('[data-tv]')) { location.hash = 'tv'; }
+        if (e.target.closest('#tv-full')) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else fullscreen(); }
+        if (e.target.closest('[data-tv]')) { fullscreen(); location.hash = 'tv'; }
         if (e.target.closest('#tv-copy')) { const u = location.origin + location.pathname + '#tv'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => MN.toast('📋 Dirección copiada', 'ok')).catch(() => MN.toast(u, 'ok')); }
         if (e.target.closest('[data-ceremony]')) ceremony();
         if (e.target.closest('#cer-wrapped')) { clearTimeout(autoTimer); wrapped(); }
@@ -369,6 +400,7 @@
     render() {
       renderTV();
       const tu = MN.$('#tv-url'); if (tu) tu.textContent = location.origin + location.pathname + '#tv';
+      MN.$$('.tv-url-inline').forEach((x) => { x.textContent = location.origin + location.pathname + '#tv'; });
       // Botones de la ceremonia y el wrapped en el banner final
       const fb = MN.$('#final-banner .final');
       if (fb && !fb.querySelector('[data-ceremony]')) fb.insertAdjacentHTML('beforeend', `<div class="final-actions"><button type="button" class="btn ghost" data-ceremony>🏆 Ceremonia</button>${MN.me() ? '<button type="button" class="btn ghost" data-wrapped="me">🎁 Tu resumen</button>' : ''}<button type="button" class="btn ghost" data-wrapped="group">🌍 Resumen del grupo</button></div>`);

@@ -195,6 +195,26 @@
     await sleep(won ? 2400 : 2200);
   }
 
+  // ---------------------------------------------------------- 📺 en la TV: quién ha ganado el duelo, en grande
+  async function tvDuelStage(box, d) {
+    const a = d.challenger && (d.challenger === d.winner || d.challenger === d.loser) ? d.challenger : d.winner;
+    const b = a === d.winner ? d.loser : d.winner;
+    const side = (id, k) => `<div class="tvf-side" id="tvf-${k}"><div class="tvf-face">${MN.face(MN.player(id))}</div>
+      <div class="tvf-name">${MN.esc(MN.player(id).name)}</div><div class="tvf-tag"></div></div>`;
+    box.innerHTML = `<div class="show-inner tvf-box">
+      <div class="tvf-kicker">⚔️ Duelo terminado${d.game ? ` · ${MN.esc(d.game)}` : ''}</div>
+      <div class="tvf-duel">${side(a, 'a')}<div class="tvf-vs">VS</div>${side(b, 'b')}</div>
+      <div class="tvf-amount" id="tvf-amt">${d.amount} fichas en juego</div></div>`;
+    sfx('drum'); await sleep(1400);
+    [['a', a], ['b', b]].forEach(([k, id]) => {
+      const el = MN.$('#tvf-' + k); const won = id === d.winner;
+      el.classList.add(won ? 'win' : 'lose'); el.querySelector('.tvf-tag').textContent = won ? '🏆 GANA' : 'PIERDE';
+    });
+    MN.$('#tvf-amt').textContent = `+${d.amount} fichas`;
+    sfx('win'); boom({ count: 200 });
+    await sleep(3800);
+  }
+
   // ---------------------------------------------------------- 🎰 tragaperras
   // Tiras tú de la palanca (en la TV y para los que apostaron, gira sola). Tocar la máquina mientras
   // gira para el siguiente rodillo. Si los dos primeros coinciden, el tercero tarda más (suspense), y
@@ -205,6 +225,7 @@
     if (isTable(duel)) await tableStage(box, duel, true);
     const mine = MN.me(); const mineIn = !isTV() && mine && involved(duel, mine.id);
     if (mineIn && !duel.sw && !isTable(duel) && duel.type === 'duel') await duelStinger(box, duel);
+    if (isTV() && !duel.sw && !isTable(duel) && duel.type === 'duel') await tvDuelStage(box, duel);
     const o = outcomeOf(duel);
     const h = Math.abs(MN.hash('near' + duel.id));
     const near = o.id === 'nothing' && h % 100 < 65;

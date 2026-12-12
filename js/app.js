@@ -1501,7 +1501,10 @@
     $('#lock-cd').classList.toggle('soon', ms > 0 && ms < 3600000);
     const t = lockTs();
     $('#lock-date').textContent = t ? new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/,? (\d{1,2}:\d{2})$/, ' · $1 h') : '';
-    $('#lock-bank').hidden = lockPreview; $('#lock-close').hidden = !lockPreview;
+    $('#lock-close').hidden = !lockPreview;
+    // En la vista previa de la Banca salen siempre los botones, para poder probar las instrucciones
+    const inst = !lockPreview && !!(MN.install && MN.install.isStandalone());
+    $('#lock-install').hidden = inst; $('#lock-installed').hidden = !inst;
   }
 
   function renderWelcome() {
@@ -1941,7 +1944,7 @@
       if (t <= Date.now()) return toast('Esa hora ya ha pasado', 'bad');
       const late = t >= startTs();
       const ok = await modal(`<div class="modal-icon">⏳</div><p class="modal-text">¿Bloquear la web hasta el <b>${esc(fmtDate(t))}</b>?</p>
-        <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil puedes pasar con el PIN de la Banca (🎩 abajo del todo).</p>
+        <p class="hint center">Todos menos tú verán una cuenta atrás y no podrán apuntarse ni jugar. Al llegar a cero se abre sola. Desde otro móvil: toca 5 veces la tragaperras 🎰 y pon el PIN de la Banca.</p>
         ${late ? '<p class="hint center">⚠️ Ojo: abriría <b>después</b> de que empiece la partida.</p>' : ''}`, 'Bloquear');
       if (!ok) return;
       delete $('#lock-until').dataset.touched;
@@ -1954,8 +1957,32 @@
     });
     $('#lock-preview').addEventListener('click', () => { lockPreview = true; renderLock(); });
     $('#lock-close').addEventListener('click', () => { lockPreview = false; renderAll(); });
-    $('#lock-rules').addEventListener('click', () => { lockPreview = false; peekRules = true; renderWelcome(); go('normas'); });
-    $('#lock-bank').addEventListener('click', async () => {
+    // 📲 Instalar la app desde la cuenta atrás
+    $('#lock-android').addEventListener('click', async () => {
+      if (MN.install && MN.install.canPrompt() && await MN.install.prompt()) return;
+      modal(`<div class="modal-icon">🤖</div><p class="modal-text">Instalar en Android</p>
+        <ol class="tut-list">
+          <li>Abre este enlace en <b>Chrome</b> (si estás en WhatsApp: menú <b>⋮</b> → <b>Abrir en Chrome</b>).</li>
+          <li>Toca el menú <b>⋮</b> de arriba a la derecha.</li>
+          <li>Elige <b>«Instalar aplicación»</b> o <b>«Añadir a pantalla de inicio»</b> y confirma.</li>
+        </ol>
+        <p class="hint center">Te aparecerá el icono 🎰 con tus apps. El día de la apertura, entra desde ahí.</p>`, 'Entendido', 'Cerrar');
+    });
+    $('#lock-iphone').addEventListener('click', () => {
+      modal(`<div class="modal-icon">🍎</div><p class="modal-text">Instalar en iPhone</p>
+        <ol class="tut-list">
+          <li>Abre este enlace en <b>Safari</b> (si estás en WhatsApp: toca el enlace y luego el icono de la brújula o <b>«Abrir en Safari»</b>).</li>
+          <li>Toca el botón <b>Compartir</b> <span class="ios-share">⬆︎</span> de abajo.</li>
+          <li>Baja y elige <b>«Añadir a pantalla de inicio»</b>, y luego <b>«Añadir»</b>.</li>
+        </ol>
+        <p class="hint center">Te aparecerá el icono 🎰 con tus apps. Ábrela siempre desde ahí: en iPhone es la única forma de que te lleguen las notificaciones.</p>`, 'Entendido', 'Cerrar');
+    });
+    // 🎩 La Banca entra desde otro móvil tocando 5 veces la tragaperras (y su PIN)
+    let logoTaps = [];
+    $('#lock-logo').addEventListener('click', async () => {
+      const now = performance.now(); logoTaps = logoTaps.filter((t) => now - t < 3000).concat(now);
+      if (logoTaps.length < 5 || lockPreview) return;
+      logoTaps = [];
       const ok = await modal(`<div class="modal-icon">🎩</div><p class="modal-text">Entrada de la Banca</p>
         <input type="password" id="lock-pin" inputmode="numeric" placeholder="PIN de la Banca" autocomplete="off">`, 'Entrar');
       if (!ok) return;

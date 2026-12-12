@@ -116,6 +116,16 @@
     init(api) {
       MN = api;
       MN.pushForget = pushForget;
+      MN.install = {
+        isIOS, isStandalone,
+        canPrompt: () => !!installPrompt,
+        async prompt() {
+          if (!installPrompt) return false;
+          installPrompt.prompt();
+          const r = await installPrompt.userChoice; installPrompt = null; render();
+          return !!r && r.outcome === 'accepted';
+        },
+      };
       if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch((e) => console.warn('SW', e));
       }
