@@ -183,6 +183,7 @@
   return {
     init(a) {
       MN = a;
+      MN.liveApi = () => { if (!api && Store.mode) api = makeApi(); return api; }; // también lo usa la mesa de ruleta
       // room: { id, seed, players, startAt, buyIn } · onFinish(clasificación) la llama al acabar
       MN.flappyRoom = { play: (room, onFinish) => { if (!api && Store.mode) api = makeApi(); return playRoom(room, onFinish); }, isPlaying: (id) => playingRoom === id };
     },

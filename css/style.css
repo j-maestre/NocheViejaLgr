@@ -1475,6 +1475,15 @@ body.hud-float .seg-3, body.hud-float .seg-4 { top: calc(env(safe-area-inset-top
 .rl-chip { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 3px; border-radius: 11px; display: none; place-items: center;
   font-size: 10px; font-weight: 900; color: #1a1205; background: #f5c542; border: 2px dashed #fff; box-shadow: 0 2px 6px #000a; }
 .rl-chip.on { display: grid; }
+/* Mesa de ruleta: fichas de los demás, quién está y cuenta atrás */
+.rl-oth { position: absolute; top: -4px; right: -3px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; display: grid; place-items: center; font-size: 9px; font-weight: 900; color: #fff; background: #1f5fbf; border: 1px solid #fff; z-index: 2; pointer-events: none; }
+.rl-oth:empty { display: none; }
+.rl-seats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.rl-seat { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 13px; background: rgba(0, 0, 0, .35); border: 1px solid #ffffff33; }
+.rl-seat.ok { border-color: var(--neon); }
+.rl-seat .up { color: var(--neon); } .rl-seat .down { color: #ff6b6b; }
+.rl-wait { position: sticky; top: 0; z-index: 4; justify-self: center; padding: 6px 16px; border-radius: 999px; text-align: center; font-weight: 800; background: #06140d; border: 1px solid var(--gold); color: var(--gold); }
+.rl-wait.hot { color: #fff; background: #c0182f; border-color: #fff; }
 .rl-total { text-align: center; }
 .rl-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .rl-actions .btn { width: 100%; padding: 8px 4px; font-size: 13px; }

@@ -626,6 +626,7 @@
   // ⬆️ Adelantamientos: aviso cuando subes de puesto o te quitan el podio
   let rankBal = null;
   function notifyOvertakes(bal, mask) {
+    if (MODULES.some((m) => m.holdsRank && m.holdsRank())) return; // la bola aún está girando: se avisa al parar
     const mine = me(); const old = rankBal; rankBal = Object.assign({}, bal);
     if (!old || !mine || mask || !started() || ended() || !(mine.id in old)) return;
     const posOf = (b, id) => 1 + S.players.filter((p) => p.id !== id && p.id in b && b[p.id] > b[id]).length;

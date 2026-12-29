@@ -22,6 +22,8 @@
     || (t.status === 'playing' && t.appGame && t.appGame !== 'flappy' && seated(t, id) && !agStarted(t, id));
   const winnersOf = (t, pick) => (t.mode === 'teams' ? teamPlayers(t, pick) : [pick]);
   // 📱 Mesas con juego de la app
+  const isRl = (t) => t.appGame === 'roulette'; // 🎡 ruleta entre varios (mod-roulette): sin entrada ni ganador, siempre abierta
+  const RL_ICON = '<span class="rl-icon"></span>';
   const appGame = (t) => t.appGame && MN.appGames && MN.appGames.GAMES[t.appGame];
   const agMine = (t, id) => t['ag_' + id] != null;
   const agStarted = (t, id) => !!t['ags_' + id];
@@ -78,7 +80,13 @@
     const pot = t.buyIn * t.seats.length;
     let status = ''; let actions = '';
 
-    if (t.status === 'open') {
+    if (t.status === 'open' && isRl(t)) {
+      status = t.rl ? `🪑 ${t.seats.length} en la mesa · último número: <b>${t.rl.result}</b>` : `🪑 ${t.seats.length} en la mesa. Entra cuando quieras.`;
+      if (myId && (MN.balances()[myId] || 0) < 1) status += MN.noChips(1, 'Apuesta mínima en la ruleta');
+      else if (myId) actions += btn('roulette', `${RL_ICON} ${mine ? 'Jugar' : 'Sentarme y jugar'}`, 'primary');
+      if (mine && t.createdBy !== myId) actions += btn('leave', 'Levantarme', 'ghost');
+      if (t.createdBy === myId) actions += btn('cancel', 'Cerrar mesa', 'ghost');
+    } else if (t.status === 'open') {
       status = `🪑 Buscando jugadores… (${t.seats.length} sentados)`;
       if (myId && !mine) {
         // Para sentarse basta con poder pagar la entrada
@@ -129,8 +137,8 @@
     }
 
     return `<li class="challenge table-card status-${t.status === 'open' ? 'pending' : t.status === 'playing' ? 'accepted' : 'reported'} ${mine && needsMe(t, myId) ? 'needs-me' : ''}">
-      <div class="ch-head">${appGame(t) ? appGame(t).icon : '🃏'} <b>${esc(t.game)}</b>${appGame(t) ? '<span class="tag">EN LA APP</span>' : ''}${t.mode === 'teams' ? '<span class="tag">EQUIPOS</span>' : ''}<span class="ch-amount">${t.buyIn || '🎉'}</span></div>
-      <div class="ch-sub">${t.buyIn ? `Entrada por cabeza · bote actual: <b>${pot}</b> fichas` : 'Por diversión (sin fichas)'} · abierta por ${esc(MN.player(t.createdBy).name)} ${MN.ago(t.createdAt)}</div>
+      <div class="ch-head">${isRl(t) ? RL_ICON : appGame(t) ? appGame(t).icon : '🃏'} <b>${esc(t.game)}</b>${isRl(t) || appGame(t) ? '<span class="tag">EN LA APP</span>' : ''}${t.mode === 'teams' ? '<span class="tag">EQUIPOS</span>' : ''}${isRl(t) ? '' : `<span class="ch-amount">${t.buyIn || '🎉'}</span>`}</div>
+      <div class="ch-sub">${isRl(t) ? 'Cada uno apuesta lo que quiera contra la Banca' : t.buyIn ? `Entrada por cabeza · bote actual: <b>${pot}</b> fichas` : 'Por diversión (sin fichas)'} · abierta por ${esc(MN.player(t.createdBy).name)} ${MN.ago(t.createdAt)}</div>
       ${t.msg ? `<div class="table-msg">💬 “${esc(t.msg)}”</div>` : ''}
       <div class="seats">${seatsHtml(t)}</div>
       <div class="ch-status">${status}</div>
@@ -146,11 +154,14 @@
     MN.$$('#t-kind [data-kind]').forEach((b) => b.classList.toggle('on', b.dataset.kind === kind));
     const app = MN.appGames ? MN.appGames.list().filter((x) => x.play) : [];
     g.innerHTML = kind === 'app' && app.length
-      ? app.map((x) => `<option value="${MN.esc(x.id)}">${x.icon} ${MN.esc(x.name)}</option>`).join('')
+      ? app.map((x) => `<option value="${MN.esc(x.id)}">${x.icon} ${MN.esc(x.name)}</option>`).join('') + '<option value="roulette">🔴 Ruleta (varios a la vez)</option>'
       : (MN.S.settings.games || []).filter((x) => !/cron[oó]metro/i.test(x)).map((x) => `<option>${MN.esc(x)}</option>`).join('') + '<option value="__other">Otro…</option>';
     MN.$('#t-mode-wrap').hidden = kind === 'app';
     if (gv && [...g.options].some((o) => o.value === gv)) g.value = gv;
     MN.$('#t-game-other').hidden = g.value !== '__other';
+    const rl = kind === 'app' && g.value === 'roulette';
+    MN.$('#t-buyin-wrap').hidden = rl;
+    if (rl) { MN.$('#t-max').textContent = 'Sin entrada: cada uno apuesta lo que quiera contra la Banca y sale el mismo número para todos.'; return; }
     const max = MN.maxBetFor(MN.balances()[mine.id] || 0);
     MN.$('#t-max').innerHTML = `${max > 0 ? `Entrada máxima para ti: <b>${max}</b> fichas (tu límite de apuesta).` : 'Estás sin fichas: solo puedes abrir mesas por diversión.'} Con entrada 0 se juega por diversión.`;
     const b = MN.$('#t-buyin');
@@ -273,6 +284,11 @@
           await MN.act(() => Store.update('tables', t.id, { seats: [...t.seats, { player: myId, team: b.dataset.team || null }] }), '🪑 Te has sentado a la mesa');
           break;
         }
+        case 'roulette':
+          if (!myId) return;
+          if (!seated(t, myId) && !await MN.act(() => Store.update('tables', t.id, { seats: [...t.seats, { player: myId, team: null }] }))) return;
+          MN.rouletteRoom(t.id);
+          break;
         case 'leave':
           await MN.act(() => Store.update('tables', t.id, { seats: t.seats.filter((s) => s.player !== myId) }), 'Te has levantado de la mesa');
           break;
@@ -332,22 +348,23 @@
         },
       });
       MN.$('#tables-list').addEventListener('click', action);
-      MN.$('#t-game').addEventListener('change', () => { MN.$('#t-game-other').hidden = MN.$('#t-game').value !== '__other'; });
+      MN.$('#t-game').addEventListener('change', renderForm);
       MN.$('#t-kind').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind; MN.$('#t-game').value = ''; renderForm(); });
       MN.$('#table-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const mine = MN.me(); if (!mine) return;
-        const buyIn = parseInt(MN.$('#t-buyin').value, 10);
+        const rl = kind === 'app' && MN.$('#t-game').value === 'roulette';
+        const buyIn = rl ? 0 : parseInt(MN.$('#t-buyin').value, 10);
         const max = MN.maxBetFor(MN.balances()[mine.id] || 0);
         if (MN.ended()) return MN.toast('🏁 La partida ha terminado', 'bad');
         if (Number.isNaN(buyIn) || buyIn < 0 || buyIn > Math.max(0, max)) return MN.toast(`La entrada debe estar entre 0 y ${Math.max(0, max)}`, 'bad');
         let game = MN.$('#t-game').value; let ag = null;
-        if (kind === 'app') { ag = game; game = MN.appGames.GAMES[ag].name; } else if (game === '__other') game = MN.$('#t-game-other').value.trim() || 'Juego misterioso';
+        if (kind === 'app') { ag = game; game = rl ? 'Ruleta' : MN.appGames.GAMES[ag].name; } else if (game === '__other') game = MN.$('#t-game-other').value.trim() || 'Juego misterioso';
         const mode = kind === 'app' ? 'solo' : MN.$('#t-mode').value;
         const msg = MN.$('#t-msg').value.trim().slice(0, 100);
         const t = Object.assign({ id: Store.uid(), game, buyIn, mode, createdBy: mine.id, createdAt: Date.now(), status: 'open', seats: [{ player: mine.id, team: mode === 'teams' ? 'A' : null }] }, msg ? { msg } : {}, ag ? { appGame: ag } : {});
         const done = await MN.act(() => Store.put('tables', t), `🃏 Mesa de ${MN.esc(game)} abierta. ¡Que se sienten!`);
-        if (done) { MN.$('#table-new').open = false; MN.$('#t-game-other').value = ''; MN.$('#t-msg').value = ''; }
+        if (done) { MN.$('#table-new').open = false; MN.$('#t-game-other').value = ''; MN.$('#t-msg').value = ''; if (rl) MN.rouletteRoom(t.id); }
       });
     },
     render,

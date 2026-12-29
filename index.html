@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=69">
+  <link rel="stylesheet" href="css/style.css?v=70">
   <script>
     // ⏳ Cuenta atrás: se decide antes de pintar la página, para que al recargar no asome la app.
     // mn_lock_until: hora de apertura si este móvil está bloqueado, '0' si no; sin guardar = aún no se sabe.
@@ -118,7 +118,7 @@
 
       <!-- 🃏 Mesas y salas: varios a la vez -->
       <div data-seg-pane="duelo" data-name="mesas" hidden>
-        <p class="hint">Para jugar varios a la vez: en persona (póker, Dixit, por equipos…) o en la app (Flappy en tiempo real, quiz, canciones…). Cada uno pone la entrada y el ganador se lleva el bote.</p>
+        <p class="hint">Para jugar varios a la vez: en persona (póker, Dixit, por equipos…) o en la app (ruleta, Flappy en tiempo real, quiz, canciones…). Cada uno pone la entrada y el ganador se lleva el bote.</p>
         <details id="table-new" class="card direct">
           <summary>➕ Abrir una mesa o sala</summary>
           <form id="table-form" autocomplete="off">
@@ -127,7 +127,7 @@
             <div class="row select-row"><select id="t-game"></select><button type="button" class="btn ghost" data-roulette="t-game" title="Ruleta de minijuegos">🎲</button></div>
             <input id="t-game-other" placeholder="¿Qué juego?" maxlength="60" hidden>
             <div class="grid-2">
-              <label>Entrada por cabeza<input type="number" id="t-buyin" min="0" inputmode="numeric"></label>
+              <label id="t-buyin-wrap">Entrada por cabeza<input type="number" id="t-buyin" min="0" inputmode="numeric"></label>
               <label id="t-mode-wrap">Modo<select id="t-mode"><option value="solo">Todos contra todos</option><option value="teams">Por equipos (A vs B)</option></select></label>
             </div>
             <p id="t-max" class="hint"></p>
@@ -674,28 +674,28 @@
   <div id="final-cd" class="final-cd" hidden></div>
   <div id="tutorial" class="tutorial" hidden></div>
 
-  <script src="js/config.js?v=69"></script>
-  <script src="js/store.js?v=69"></script>
-  <script src="js/chart.js?v=69"></script>
-  <script src="js/mod-app.js?v=69"></script>
-  <script src="js/mod-tables.js?v=69"></script>
-  <script src="js/mod-events.js?v=69"></script>
-  <script src="js/mod-extras.js?v=69"></script>
-  <script src="js/mod-bets.js?v=69"></script>
-  <script src="js/mod-market.js?v=69"></script>
-  <script src="js/mod-fx.js?v=69"></script>
-  <script src="js/mod-tv.js?v=69"></script>
-  <script src="js/mod-shows.js?v=69"></script>
-  <script src="js/mod-photo.js?v=69"></script>
-  <script src="js/mod-tutorial.js?v=69"></script>
-  <script src="js/mod-loans.js?v=69"></script>
-  <script src="js/mod-missions.js?v=69"></script>
-  <script src="js/mod-porra.js?v=69"></script>
-  <script src="js/mod-games.js?v=69"></script>
-  <script src="js/mod-flappyroom.js?v=69"></script>
-  <script src="js/mod-predict.js?v=69"></script>
-  <script src="js/mod-photowall.js?v=69"></script>
-  <script src="js/mod-roulette.js?v=69"></script>
-  <script src="js/app.js?v=69"></script>
+  <script src="js/config.js?v=70"></script>
+  <script src="js/store.js?v=70"></script>
+  <script src="js/chart.js?v=70"></script>
+  <script src="js/mod-app.js?v=70"></script>
+  <script src="js/mod-tables.js?v=70"></script>
+  <script src="js/mod-events.js?v=70"></script>
+  <script src="js/mod-extras.js?v=70"></script>
+  <script src="js/mod-bets.js?v=70"></script>
+  <script src="js/mod-market.js?v=70"></script>
+  <script src="js/mod-fx.js?v=70"></script>
+  <script src="js/mod-tv.js?v=70"></script>
+  <script src="js/mod-shows.js?v=70"></script>
+  <script src="js/mod-photo.js?v=70"></script>
+  <script src="js/mod-tutorial.js?v=70"></script>
+  <script src="js/mod-loans.js?v=70"></script>
+  <script src="js/mod-missions.js?v=70"></script>
+  <script src="js/mod-porra.js?v=70"></script>
+  <script src="js/mod-games.js?v=70"></script>
+  <script src="js/mod-flappyroom.js?v=70"></script>
+  <script src="js/mod-predict.js?v=70"></script>
+  <script src="js/mod-photowall.js?v=70"></script>
+  <script src="js/mod-roulette.js?v=70"></script>
+  <script src="js/app.js?v=70"></script>
 </body>
 </html>
