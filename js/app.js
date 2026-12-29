@@ -1116,6 +1116,7 @@
           if (ended()) return toast('🏁 La partida ha terminado', 'bad');
           const rid = rivalOf(c, myId);
           const ghostData = c['agx_' + rid];
+          let wantsOut = false;
           const res = await MN.appGames.play(agId(c), c.id, {
             ghost: ghostData && ghostData.f ? { flaps: ghostData.f, player: player(rid) } : null,
             stake: `<div class="ag-stake"><span class="ag-vs-face">${face(player(rid))}</span><div>⚔️ contra <b>${esc(player(rid).name)}</b><br><b class="n">${c.amount}</b> fichas en juego</div></div>`,
@@ -1125,7 +1126,16 @@
             onStart: () => Store.updateChallenge(c.id, { ['ags_' + myId]: Date.now() }).catch(() => {}),
             resume: resuming ? (c['agp_' + myId] || { round: 0 }) : null,
             onProgress: (p) => Store.updateChallenge(c.id, { ['agp_' + myId]: p }).catch(() => {}),
+            // Si no carga por la cobertura, se puede cancelar (solo antes de ver la primera pregunta)
+            onCancel: c['agp_' + myId] ? null : () => { wantsOut = true; },
           });
+          if (wantsOut) {
+            if (!await modal(`<div class="modal-icon">🚫</div><p class="modal-text">¿Cancelar este reto?</p><p class="hint center">Nadie pierde fichas. Avisaremos a ${esc(player(rid).name)}.</p>`, 'Cancelar reto', 'Volver')) return;
+            if ((S.challenges.find((x) => x.id === c.id) || {}).status !== 'accepted') return;
+            // Sin esperar respuesta: si no hay cobertura, se envía sola en cuanto vuelva
+            Store.updateChallenge(c.id, { status: 'cancelled', cancelledBy: myId, closedAt: Date.now() }).catch(() => toast('❌ No se ha podido cancelar el reto', 'bad'));
+            return toast('🚫 Reto cancelado: nadie pierde fichas', 'ok');
+          }
           if (!res) return;
           const at = Date.now();
           const patch = { ['ag_' + myId]: res.score, ['agl_' + myId]: res.label, ['agAt_' + myId]: at };

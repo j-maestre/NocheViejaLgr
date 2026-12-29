@@ -1321,6 +1321,7 @@ body.hud-float .seg-3, body.hud-float .seg-4 { top: calc(env(safe-area-inset-top
 .ag-title { font-family: 'Bebas Neue', Impact, sans-serif; font-size: 30px; letter-spacing: 2px; color: var(--gold); }
 .ag-body { width: 100%; display: grid; gap: 12px; justify-items: center; }
 .ag-desc { font-size: 16px; line-height: 1.5; }
+.ag-slow:not([hidden]) { display: grid; gap: 10px; width: 100%; max-width: 320px; }
 .ag-go { width: 100%; max-width: 280px; font-size: 18px; }
 .ag-round { font-size: 13px; color: var(--muted); font-weight: 700; }
 .ag-stage { width: 100%; min-height: 200px; display: grid; place-items: center; }

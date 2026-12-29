@@ -39,7 +39,7 @@
   const waitClick = (el, sel) => new Promise((res) => { el.addEventListener('click', (e) => { const b = e.target.closest(sel); if (b) res(b); }); });
 
   // Pantalla inicial: contra quién / Empezar / Ahora no, y cuenta atrás 3-2-1 (el reloj aún no corre)
-  let startHook = null; let resume = null; let progress = null; let stake = '';
+  let startHook = null; let resume = null; let progress = null; let stake = ''; let cancel = null;
   async function countdown(G) {
     const body = frame(`${G.icon} ${G.name}`, '<div class="ag-cd" id="ag-cd"></div><p class="hint center">Prepárate…</p>');
     const el = body.querySelector('#ag-cd');
@@ -60,10 +60,28 @@
       <button type="button" class="btn primary ag-go" data-ag="go">¡Empezar!</button><button type="button" class="link" data-ag="no">Ahora no</button>`);
     const b = await waitClick(body, '[data-ag]');
     if (b.dataset.ag !== 'go') return false;
-    if (startHook) await startHook();
+    if (startHook && !G.net) await startHook();
     if (cd) await countdown(G);
     return true;
   }
+  // Carga de internet con salida: si tarda o falla, se puede salir y probar luego o cancelar el reto.
+  // En estos juegos (net) el intento no cuenta hasta que está todo cargado.
+  const QUIT = new Error('salir');
+  async function load(G, txt, job) {
+    const body = frame(`${G.icon} ${G.name}`, `<p class="center" id="ag-load">${txt}</p><div class="ag-slow" id="ag-slow" hidden>
+      ${resume ? '' : '<p class="hint center">Tu intento aún no se ha gastado.</p>'}
+      <button type="button" class="btn primary" data-ag="out">Salir y probar luego</button>${cancel ? '<button type="button" class="btn ghost" data-ag="cancel">🚫 Cancelar el reto</button>' : ''}</div>`);
+    let on = true;
+    const slow = (msg) => { if (!on) return; body.querySelector('#ag-load').textContent = msg; body.querySelector('#ag-slow').hidden = false; };
+    const timer = setTimeout(slow, 6000, '📶 Está tardando: parece que hay mala cobertura. Sigo intentándolo…');
+    const out = waitClick(body, '[data-ag]').then((b) => { if (b.dataset.ag === 'cancel') cancel(); throw QUIT; });
+    try {
+      const res = await Promise.race([out, job(() => on).catch((e) => { console.warn('carga', e); clearTimeout(timer); slow('📶 No ha cargado: parece que no hay buena cobertura.'); return out; })]);
+      if (startHook) await startHook();
+      return res;
+    } finally { on = false; clearTimeout(timer); }
+  }
+  const allLoaded = (ps) => Promise.all(ps).then((a) => { if (a.some((x) => !x)) throw new Error('faltan imágenes'); return a; });
   // 🏁 Pantalla final: titular según cómo te ha ido, aciertos ronda a ronda y sonido acorde
   const TIERS = ['💀 Ni una…', '😬 Uf…', '👍 Nada mal', '🔥 ¡Muy bien!', '🏆 ¡PLENO!'];
   const tierOf = (ok, n) => (ok >= n ? 4 : ok <= 0 ? 0 : ok / n >= 0.6 ? 3 : ok / n >= 0.4 ? 2 : 1);
@@ -152,9 +170,8 @@
 
   async function playPokemon(G, seed) {
     if (!await intro(G, 'Sale la <b>silueta</b> de un Pokémon de la primera generación. Elige cuál es lo más rápido que puedas. <b>5 rondas</b>, 10 segundos cada una.')) return null;
-    frame(`${G.icon} ${G.name}`, '<p class="center">Cargando Pokémon…</p>');
     const r = rng(seed + 'poke'); const nums = fromDeck([...Array(151).keys()].map((i) => i + 1), 5, 'poke', r);
-    await Promise.all(nums.map((n) => preload(pokeImg(n))));
+    await load(G, 'Cargando Pokémon…', () => allLoaded(nums.map((n) => preload(pokeImg(n)))));
     const rounds = nums.map((n) => {
       const others = pickN(POKEMON, 3, r, [POKEMON[n - 1]]);
       const options = shuffle([POKEMON[n - 1], ...others], r);
@@ -173,9 +190,8 @@
 
   async function playLogo(G, seed) {
     if (!await intro(G, 'Sale un trocito <b>ampliado</b> del logo de una marca, que se va alejando poco a poco. ¿Qué marca es? <b>5 rondas</b>, 12 segundos cada una.')) return null;
-    frame(`${G.icon} ${G.name}`, '<p class="center">Cargando logos…</p>');
     const r = rng(seed + 'logo'); const slugs = fromDeck(Object.keys(LOGOS), 5, 'logo', r);
-    const svgs = await Promise.all(slugs.map((s) => fetch(logoUrl(s)).then((x) => x.text()).catch(() => '')));
+    const svgs = await load(G, 'Cargando logos…', () => allLoaded(slugs.map((s) => fetch(logoUrl(s)).then((x) => x.text()).catch(() => ''))));
     const rounds = slugs.map((s, i) => {
       const name = LOGOS[s]; const others = pickN(Object.values(LOGOS), 3, r, [name]);
       const options = shuffle([name, ...others], r);
@@ -689,13 +705,15 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   }
   async function playSong(G, seed) {
     if (!await intro(G, 'Suenan <b>3 canciones</b>. Adivina el título lo antes posible: tienes 20 segundos por canción. <b>Sube el volumen</b> 🔊', { cd: false })) return null;
-    frame(`${G.icon} ${G.name}`, '<p class="center">Buscando canciones…</p>');
     // Canciones: se buscan en el orden del mazo (empezando por las de esta partida) hasta tener 3
     const r = rng(seed + 'song'); let order = shuffle(SONGS, r);
     if (deckIndex != null) { const d = shuffle(SONGS, rng(`${(window.MN_CONFIG || {}).gameId}|mazo|song`)); const st = (deckIndex * 3) % d.length; order = d.slice(st).concat(d.slice(0, st)); }
-    const chosen = [];
-    for (const s of order) { if (chosen.length >= 3) break; const p = await findPreview(s); if (p) chosen.push({ s, p }); }
-    if (!chosen.length) { await outro(G, '<p>😢 No se han podido cargar las canciones (¿sin conexión?). Inténtalo luego.</p>'); return null; }
+    const chosen = await load(G, 'Buscando canciones…', async (on) => {
+      const list = [];
+      for (const s of order) { if (list.length >= 3 || !on()) break; const p = await findPreview(s); if (p) list.push({ s, p }); }
+      if (!list.length) throw new Error('sin canciones');
+      return list;
+    });
     // Un solo reproductor: el primer toque lo desbloquea (el iPhone lo exige) y las demás canciones
     // suenan solas. Si el móvil no deja (o tarda mucho), vuelve a salir el botón.
     let audio = null;
@@ -967,9 +985,8 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   const emojiUrl = (e) => `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${[...e].map((c) => c.codePointAt(0).toString(16)).filter((x) => x !== 'fe0f').join('-')}.svg`;
   async function playObject(G, seed) {
     if (!await intro(G, 'Sale un trocito <b>muy ampliado</b> de un objeto, que se va alejando poco a poco. ¿Qué es? <b>5 rondas</b>, 12 segundos cada una.')) return null;
-    frame(`${G.icon} ${G.name}`, '<p class="center">Cargando objetos…</p>');
     const r = rng(seed + 'obj'); const picks = fromDeck(Object.keys(OBJECTS), 5, 'obj', r);
-    await Promise.all(picks.map((e) => preload(emojiUrl(e))));
+    await load(G, 'Cargando objetos…', () => allLoaded(picks.map((e) => preload(emojiUrl(e)))));
     const rounds = picks.map((e) => {
       const name = OBJECTS[e]; const options = shuffle([name, ...pickN(Object.values(OBJECTS), 3, r, [name])], r);
       const ox = 25 + r() * 50; const oy = 25 + r() * 50; let el = null;
@@ -1003,15 +1020,15 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   function leaflet() {
     if (!leafletP) leafletP = new Promise((res, rej) => {
       const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'; document.head.appendChild(css);
-      const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = rej; document.head.appendChild(sc);
+      const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'; sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('sin mapas')); }; document.head.appendChild(sc);
     });
     return leafletP;
   }
   const km = (a, b) => { const R = 6371; const r = (d) => d * Math.PI / 180; const dl = r(b[0] - a[0]); const dg = r(b[1] - a[1]); const x = Math.sin(dl / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   async function playGeo(G, seed) {
     if (!await intro(G, 'Verás un sitio famoso <b>desde el satélite</b> (sin nombres). Márcalo en el mapa del mundo: cuanto más cerca, más puntos (hasta 5.000). <b>3 rondas</b>, 45 segundos cada una.')) return null;
-    frame(`${G.icon} ${G.name}`, '<p class="center">Cargando mapas…</p>');
-    const L = await leaflet();
+    const L = await load(G, 'Cargando mapas…', leaflet);
+    if (progress) progress({ round: 0 }); // ya ha visto el sitio: desde aquí no se puede cancelar
     const r = rng(seed + 'geo'); const picks = fromDeck(PLACES, 3, 'geo', r);
     let total = 0; const lines = [];
     for (let i = 0; i < picks.length; i++) {
@@ -1062,15 +1079,15 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
   const GAMES = {
     stopwatch: { icon: '⏱️', name: 'Cronómetro (segundo exacto)' },
     color: { icon: '🎨', name: 'Caza del color', play: (G, s, o) => playColor(G, s, o) },
-    pokemon: { icon: '⚫', name: '¿Quién es ese Pokémon?', play: playPokemon },
-    logo: { icon: '🏷️', name: 'Logo misterioso', play: playLogo },
+    pokemon: { icon: '⚫', name: '¿Quién es ese Pokémon?', net: true, play: playPokemon },
+    logo: { icon: '🏷️', name: 'Logo misterioso', net: true, play: playLogo },
     quiz: { icon: '🧠', name: 'Quiz', play: playQuiz },
     // off: no sale al elegir juego (duelos y mesas). Quita «off: true» para volver a activarlo.
     cpp: { icon: '💻', name: 'Quiz de C++', play: playCpp, off: true },
-    song: { icon: '🎵', name: 'Adivina la canción', play: playSong },
+    song: { icon: '🎵', name: 'Adivina la canción', net: true, play: playSong },
     flappy: { icon: '🐦', name: 'Flappy con tu cara', play: (G, s, o) => playFlappy(G, s, o) },
-    object: { icon: '🔍', name: '¿Qué es esto?', play: playObject },
-    geo: { icon: '🌍', name: 'GeoGuessr de satélite', play: playGeo },
+    object: { icon: '🔍', name: '¿Qué es esto?', net: true, play: playObject },
+    geo: { icon: '🌍', name: 'GeoGuessr de satélite', net: true, play: playGeo },
   };
 
   // Juega y devuelve { score, label, data } (o null si no llegó a empezar)
@@ -1078,14 +1095,17 @@ p[0] = 'x';`, 'Suele dar SIGSEGV: .rodata', 'Cambia la cadena', 'No compila', 'C
     const G = GAMES[id]; if (!G || !G.play) return null;
     open();
     try {
-      startHook = opts.onStart || null; resume = opts.resume || null; progress = opts.onProgress || null; stake = opts.stake || '';
+      // Sin cobertura, guardar no responde hasta que vuelve: se espera un poco y se sigue (se guarda al volver)
+      const soon = (fn) => (fn ? (x) => Promise.race([fn(x), sleep(2000)]) : null);
+      startHook = opts.resume ? null : soon(opts.onStart); resume = opts.resume || null; progress = soon(opts.onProgress); stake = opts.stake || ''; cancel = opts.onCancel || null;
       deckIndex = Number.isInteger(opts.deck) ? opts.deck : null;
       const res = await G.play(G, seed, opts);
       if (res) await outro(G, res, opts.after || '');
       return res;
     } catch (e) {
+      if (e === QUIT) return null;
       console.error(e); MN.toast('❌ El juego ha fallado: ' + MN.esc(e.message || e), 'bad'); return null;
-    } finally { close(); resume = null; progress = null; stake = ''; }
+    } finally { close(); resume = null; progress = null; stake = ''; cancel = null; }
   }
 
   return {
