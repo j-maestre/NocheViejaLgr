@@ -11,6 +11,10 @@
   'use strict';
   let MN;
   const MIN = 60000;
+  // Si aciertas, ganas como mínimo este % de lo apostado: si el bote no llega, la Banca pone lo que falte
+  // (en un movimiento aparte, `betbonus_…`, y solo en duelos cerrados desde este cambio)
+  const MIN_WIN_PCT = 50;
+  const BONUS_SINCE = 1798556900718;
   const bets = () => MN.S.bets || [];
   const betsOf = (cid) => bets().filter((b) => b.challengeId === cid && !b.cancelled);
   const windowEnd = (c) => (c.acceptedAt || c.createdAt) + (Number(MN.S.settings.betWindowMinutes) || 10) * MIN;
@@ -48,6 +52,18 @@
     return { out, refund: false, winPool, losePool };
   }
 
+  // Lo que pone la Banca para que cada acertante gane al menos MIN_WIN_PCT de lo apostado
+  function bonus(c, st) {
+    const out = {};
+    if (!st || st.refund || !st.winPool || (c.closedAt || 0) < BONUS_SINCE) return out;
+    betsOf(c.id).filter((b) => b.on === c.winner).forEach((b) => {
+      const extra = Math.floor((b.amount * MIN_WIN_PCT) / 100) - Math.floor((st.losePool * b.amount) / st.winPool);
+      if (extra > 0) out[b.player] = (out[b.player] || 0) + extra;
+    });
+    return out;
+  }
+  const bonusOf = (cid, pid) => { const t = MN.S.txs.find((x) => x.id === 'betbonus_' + cid); return (t && !t.voided && (t.payouts || {})[pid]) || 0; };
+
   async function sweep() {
     const byId = {}; MN.S.txs.forEach((t) => { byId[t.id] = t; });
     const ids = [...new Set(bets().map((b) => b.challengeId))];
@@ -56,8 +72,16 @@
       const st = settlement(c); if (!st) continue;
       const id = 'betpay_' + cid; const cur = byId[id];
       const payouts = st.out;
-      if (!cur) await Store.put('txs', { id, type: 'payout', kind: 'bets', ts: (c.closedAt || Date.now()) + 3, challengeId: cid, refund: st.refund, payouts });
-      else if (JSON.stringify(cur.payouts) !== JSON.stringify(payouts) || !!cur.refund !== st.refund) await Store.updateTx(id, { payouts, refund: st.refund });
+      const bid = 'betbonus_' + cid; const bcur = byId[bid]; const extra = bonus(c, st);
+      const bonusTx = { id: bid, type: 'payout', kind: 'betbonus', ts: (c.closedAt || Date.now()) + 4, challengeId: cid, payouts: extra };
+      const newBonus = !bcur && Object.keys(extra).length;
+      // El extra va junto al reparto para que el aviso y la animación ya lo cuenten
+      if (!cur) await Store.putMany({ txs: [{ id, type: 'payout', kind: 'bets', ts: (c.closedAt || Date.now()) + 3, challengeId: cid, refund: st.refund, payouts }].concat(newBonus ? [bonusTx] : []) });
+      else {
+        if (JSON.stringify(cur.payouts) !== JSON.stringify(payouts) || !!cur.refund !== st.refund) await Store.updateTx(id, { payouts, refund: st.refund });
+        if (newBonus) await Store.put('txs', bonusTx);
+      }
+      if (bcur && JSON.stringify(bcur.payouts) !== JSON.stringify(extra)) await Store.updateTx(bid, { payouts: extra });
     }
   }
 
@@ -66,7 +90,7 @@
     const side = (id) => {
       const pool = p[id] || { total: 0, n: 0 };
       const other = p[c.from === id ? c.to : c.from] || { total: 0 };
-      const mult = pool.total ? (1 + other.total / pool.total).toFixed(2).replace('.', ',') : '—';
+      const mult = pool.total ? Math.max(1 + MIN_WIN_PCT / 100, 1 + other.total / pool.total).toFixed(2).replace('.', ',') : '—';
       return `<div class="bet-side"><div>${MN.who(id)}</div><div class="bet-pool"><b>${pool.total}</b> fichas · ${pool.n} ${pool.n === 1 ? 'apuesta' : 'apuestas'}</div><div class="muted small">paga x${mult}</div>
         ${isOpen(c) && myId && !mineBet && myId !== c.from && myId !== c.to && maxBet(myId) > 0 ? `<button class="btn ghost" data-bet="${esc(c.id)}" data-on="${esc(id)}">Apostar por ${esc(MN.player(id).name)}</button>` : ''}</div>`;
     };
@@ -106,7 +130,7 @@
       const msgs = [];
       MN.S.txs.filter((t) => t.kind === 'bets' && !prev[t.id]).forEach((t) => {
         const myBet = betsOf(t.challengeId).find((b) => b.player === mine.id); if (!myBet) return;
-        const got = t.payouts[mine.id] || 0;
+        const got = (t.payouts[mine.id] || 0) + bonusOf(t.challengeId, mine.id);
         msgs.push(t.refund ? `🎰 Te devolvemos tu apuesta de ${myBet.amount} fichas` : got ? `🎰 ¡Acertaste! Cobras ${got} fichas de tu apuesta` : `🎰 Fallaste la apuesta: pierdes ${myBet.amount} fichas`);
       });
       if (msgs.length && !(MN.shows && document.visibilityState === 'visible')) MN.notify(msgs, 'apuestas');
@@ -125,6 +149,14 @@
           const vs = c ? `${MN.esc(MN.player(c.from).name)} vs ${MN.esc(MN.player(c.to).name)}` : 'un duelo';
           if (t.refund) return { icon: '🎰', text: `Se devuelven las apuestas de ${vs}`, sub: 'Duelo cancelado o anulado' };
           return { icon: '🎰', text: winners.length ? `Apuestas de ${vs}: cobran ${winners.map(([id, v]) => `${MN.who(id)} (<b>${v}</b>)`).join(', ')}` : `Apuestas de ${vs}: nadie acertó, la Banca se lo queda`, sub: '' };
+        },
+      });
+      MN.registerTx('betbonus', {
+        line: (t) => {
+          const c = MN.S.challenges.find((x) => x.id === t.challengeId);
+          const vs = c ? `${MN.esc(MN.player(c.from).name)} vs ${MN.esc(MN.player(c.to).name)}` : 'un duelo';
+          const got = Object.entries(t.payouts || {}).filter(([, v]) => v > 0);
+          return { icon: '🎁', text: got.length ? `Extra de la Banca por acertar en ${vs}: ${got.map(([id, v]) => `${MN.who(id)} (<b>${v}</b>)`).join(', ')}` : `Extra de la Banca de ${vs} anulado`, sub: `Quien acierta gana al menos un ${MIN_WIN_PCT}% de lo apostado` };
         },
       });
       document.addEventListener('click', async (e) => {
@@ -165,6 +197,7 @@
           <li>Cuando se acepta un duelo, los demás tenéis <b>${s.betWindowMinutes} minutos</b> para apostar por uno de los dos (en <b>⚔️ Duelo → 🎰 Apuestas</b>).</li>
           <li>Puedes apostar hasta el <b>${s.betMaxPct}%</b> de tu capital, una vez por duelo. Los que juegan no pueden apostar.</li>
           <li>Las fichas quedan retenidas. Los que aciertan recuperan lo suyo y se reparten lo de los que fallan, en proporción a lo que apostó cada uno.</li>
+          <li>Si aciertas, ganas <b>como mínimo un ${MIN_WIN_PCT}%</b> de lo que apostaste: si el bote no llega (por ejemplo, nadie apostó en contra), la Banca pone lo que falte.</li>
           <li>Si nadie acierta, <b>la Banca se lo queda</b>. Si el duelo se cancela o se anula, se devuelve todo.</li>
         </ul>`);
     },

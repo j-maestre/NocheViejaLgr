@@ -563,7 +563,8 @@
   // ---------------------------------------------------------- 🎰 resultado de mi apuesta
   async function betShow(box, pay, bet) {
     const c = MN.S.challenges.find((x) => x.id === pay.challengeId);
-    const got = (pay.payouts || {})[bet.player] || 0;
+    const extraT = MN.S.txs.find((t) => t.id === 'betbonus_' + pay.challengeId);
+    const got = ((pay.payouts || {})[bet.player] || 0) + ((extraT && !extraT.voided && (extraT.payouts || {})[bet.player]) || 0);
     box.innerHTML = `<div class="show-inner bet-show">
       <div class="show-title">🎰 TU APUESTA</div>
       <div class="show-kicker">${c ? `${MN.esc(name(c.from))} vs ${MN.esc(name(c.to))} · ${MN.esc(c.game)}` : ''}</div>
@@ -583,7 +584,7 @@
     await sleep(600);
     const res = MN.$('#bet-result');
     if (got > bet.amount) {
-      res.innerHTML = `<div class="show-big win">¡ACERTASTE! +${got - bet.amount} fichas</div><div class="muted">Cobras ${got} (tu apuesta + tu parte del bote)</div>`;
+      res.innerHTML = `<div class="show-big win">¡ACERTASTE! +${got - bet.amount} fichas</div><div class="muted">Cobras ${got} (tu apuesta + tu parte del bote${extraT && (extraT.payouts || {})[bet.player] ? ' + el extra de la Banca' : ''})</div>`;
       boom({ count: 200 }); sfx('win');
     } else if (got > 0) {
       res.innerHTML = `<div class="show-big win">¡Acertaste!</div><div class="muted">Pero nadie apostó en contra: recuperas tus ${got} fichas</div>`;

@@ -187,7 +187,7 @@
         if (s.start && bal[id] > s.peak.v) s.peak = { v: bal[id], ts: t.ts };
         if (s.start && t.type !== 'init' && bal[id] < s.low.v) s.low = { v: bal[id], ts: t.ts };
         if (t.kind === 'bet') s.bets -= t.amount;
-        if (t.kind === 'bets') s.bets += d;
+        if (t.kind === 'bets' || t.kind === 'betbonus') s.bets += d;
         if (t.type === 'loan') s.loans++;
       });
       if (t.type === 'duel') {
