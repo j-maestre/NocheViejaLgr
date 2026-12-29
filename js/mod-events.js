@@ -109,7 +109,7 @@
     },
     bingo: {
       name: 'Bingo', icon: '🎱',
-      desc: (s) => `Compra cartones a ${s.bingoPrice} fichas antes de que empiece. Se canta una bola cada ${s.bingoBallSeconds} s y se marcan solas. La primera línea se lleva el ${s.bingoLinePct}% del bote y el primer bingo (cartón completo), el resto. La Banca pone ${s.bingoBankBonus} fichas extra.`,
+      desc: (s) => `Compra tu cartón (uno por persona, ${s.bingoPrice} fichas) antes de que empiece. Sale una bola cada ${s.bingoBallSeconds} s y los números los marcas tú. Cuando tengas línea o bingo, pulsa el botón para cantarlo: la primera línea se lleva el ${s.bingoLinePct}% del bote y el primer bingo, el resto. Si cantas mal, te quedas ${SING_LOCK} bolas sin poder cantar. La Banca pone ${s.bingoBankBonus} fichas extra.`,
     },
   };
 
@@ -159,9 +159,10 @@
       default: return now < ev.at ? 'upcoming' : 'over';
     }
   }
+  const isOpen = (ev) => ev.status === 'scheduled' || ev.status === 'drawing'; // `drawing`: bingo ya en marcha
   const isLive = (ev) => ['live', 'signup', 'playing', 'voting', 'reign', 'choosing', 'drawing'].includes(phase(ev));
   // «En vivo» para el aviso de la pestaña y el bloque de arriba: en juego, o con la venta de boletos/cartones a punto de cerrar
-  const isHot = (ev, now = Date.now()) => ev.status === 'scheduled' && (isLive(ev) || (phase(ev, now) === 'selling' && ev.at - now <= 30 * MIN));
+  const isHot = (ev, now = Date.now()) => isOpen(ev) && (isLive(ev) || (phase(ev, now) === 'selling' && ev.at - now <= 30 * MIN));
   const happyActiveAt = (ts) => events().some((e) => e.type === 'happyhour' && ts >= e.at && ts < happyEnd(e));
 
   function countdown(ms) {
@@ -201,7 +202,7 @@
         const mine = MN.me(); const n = mine ? myTickets(ev, mine.id) : 0;
         return `🎟️ Ganó ${who(r.winner)}: <b>${r.pot}</b> fichas (${r.tickets} boletos vendidos${n ? `, tú tenías ${n}` : ''})`;
       }
-      case 'bingo': return r.bingo ? `🎱 Línea: ${r.line.map(who).join(', ')} · ¡Bingo!: ${r.bingo.map(who).join(', ')} (bote ${r.pot})` : (r.note || 'No hubo bingo');
+      case 'bingo': return r.bingo || (r.line || []).length ? `🎱 ${r.line.length ? `Línea: ${r.line.map(who).join(', ')}` : 'Nadie cantó línea'} · ${r.bingo ? `¡Bingo!: ${r.bingo.map(who).join(', ')}` : 'Nadie cantó bingo'} (bote ${r.pot})` : (r.note || 'No hubo bingo');
       case 'king': return r.top ? `👑 ${who(r.top)} reinó ${r.reigns[r.top]} ${r.reigns[r.top] === 1 ? 'ronda' : 'rondas'} y cobró <b>${r.earned[r.top]}</b> fichas` : 'Nadie consiguió reinar en solitario';
       case 'dilemma': return r.pairs && r.pairs.length ? `🤝 ${r.pairs.length} parejas · ${r.pairs.filter((p) => p.a.c === 'coop' && p.b.c === 'coop').length} cooperaron · ${r.pairs.filter((p) => p.a.c === 'betray' && p.b.c === 'betray').length} se traicionaron mutuamente` : 'No hubo parejas';
       case 'plebiscite': return r.winner ? `🦅 ${who(r.winner)} es el nuevo Dictador con <b>${r.votes[r.winner]}</b> votos y cobró <b>${r.pot}</b> fichas de tributo` : 'Nadie votó: la democracia sobrevive (de momento)';
@@ -219,10 +220,10 @@
     const ph = phase(ev); const s = set(); const bal = MN.balances()[mine.id] || 0;
     const b = (act, label, cls = 'primary') => `<button type="button" class="btn ${cls}" data-evact="${act}" data-id="${MN.esc(ev.id)}">${label}</button>`;
     if (ev.type === 'bingo' && ph === 'selling') {
-      const n = bingoCards(ev).filter((x) => x.player === mine.id).length; const max = Number(s.bingoMaxCards) || 4;
-      return `${n < max && bal < s.bingoPrice ? MN.noChips(Number(s.bingoPrice), 'Cada cartón') : ''}<div class="ev-actions">${bal >= s.bingoPrice && n < max ? b('bcard', `🎱 Comprar cartón (${s.bingoPrice} fichas)`) : ''}<span class="muted small">Tienes ${n}/${max} cartones · bote: <b>${bingoPot(ev)}</b></span>${n ? b('bwatch', '👀 Ver mis cartones', 'ghost') : ''}</div>`;
+      const n = bingoCards(ev).filter((x) => x.player === mine.id).length; const max = Number(s.bingoMaxCards) || 1;
+      return `${n < max && bal < s.bingoPrice ? MN.noChips(Number(s.bingoPrice), 'El cartón') : ''}<div class="ev-actions">${bal >= s.bingoPrice && n < max ? b('bcard', `🎱 Comprar cartón (${s.bingoPrice} fichas)`) : ''}<span class="muted small">${n ? `✅ Ya tienes ${n === 1 ? 'tu cartón' : `${n} cartones`} · ` : ''}bote: <b>${bingoPot(ev)}</b></span>${n ? b('bwatch', '👀 Verlo', 'ghost') : ''}</div>`;
     }
-    if (ev.type === 'bingo' && ph === 'drawing') return `<div class="ev-actions">${b('bwatch', '🎱 ¡Ver el bingo en directo!')}</div>`;
+    if (ev.type === 'bingo' && ph === 'drawing') return `<div class="ev-actions">${b('bwatch', bingoCards(ev).some((x) => x.player === mine.id) ? '🎱 ¡Jugar al bingo!' : '🎱 Ver el bingo en directo')}</div>`;
     if (ev.type === 'lottery' && ph === 'selling') {
       // Tus boletos, los vendidos en total, tus probabilidades y el bote
       const n = myTickets(ev, mine.id); const all = entriesOf(ev, 'ticket');
@@ -320,15 +321,15 @@
             <div class="small">${ph === 'cancelled' ? '<span class="muted">Cancelado</span>' : statusLine(ev)}</div>
             ${ph !== 'cancelled' && ph !== 'done' ? actionsHtml(ev) : ''}
             ${ph === 'done' && MN.shows && ev.type !== 'happyhour' && ev.result && (ev.result.winner || ev.result.from) ? `<button type="button" class="mini" data-replay="${MN.esc(ev.id)}">▶ Ver ${ev.type === 'lottery' ? 'el sorteo' : 'la animación'}</button>` : ''}
-            ${admin && ev.status === 'scheduled' ? `<div class="admin-actions">🏦
+            ${admin && isOpen(ev) ? `<div class="admin-actions">🏦
               <button type="button" class="mini" data-evadmin="move" data-id="${MN.esc(ev.id)}">Cambiar hora</button>
               <button type="button" class="mini danger" data-evadmin="cancel" data-id="${MN.esc(ev.id)}">Cancelar</button></div>` : ''}
           </div></li>`;
     };
     // Los eventos en marcha van arriba del todo
     const live = all.filter((ev) => isHot(ev));
-    const rest = all.filter((ev) => !live.includes(ev) && ev.status === 'scheduled');
-    const past = all.filter((ev) => !live.includes(ev) && ev.status !== 'scheduled').reverse();
+    const rest = all.filter((ev) => !live.includes(ev) && isOpen(ev));
+    const past = all.filter((ev) => !live.includes(ev) && !isOpen(ev)).reverse();
     const pastHtml = past.length ? `<details class="fold" data-fold="ev-past" ${MN.foldOpen('ev-past') ? 'open' : ''}><summary><span>✅ Ya celebrados</span><b class="fold-n">${past.length}</b></summary><div class="fold-body"><ul class="cal-list">${past.map(item).join('')}</ul></div></details>` : '';
     const byDay = {};
     rest.forEach((e) => { const k = new Date(e.at).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); (byDay[k] = byDay[k] || []).push(e); });
@@ -469,8 +470,9 @@
     const now = Date.now();
     await seedCalendar();
     for (const ev of events()) {
-      if (ev.status !== 'scheduled') continue;
+      if (!isOpen(ev)) continue;
       const ph = phase(ev, now);
+      if (ph === 'drawing' && ev.status === 'scheduled' && now - ev.at > 75000) await lockBingo(ev);
       if (ph !== 'over') continue;
       if (ev.type === 'communist') await runCommunist(ev);
       if (ev.type === 'lottery') await runLottery(ev);
@@ -626,31 +628,73 @@
   }
   const bingoCards = (ev) => entriesOf(ev, 'bcard').filter((x) => MN.S.txs.some((t) => t.id === 'bcardtx_' + x.id && !t.voided));
   const bingoPot = (ev) => bingoCards(ev).length * (Number(set().bingoPrice) || 5) + (Number(set().bingoBankBonus) || 0);
-  // Cuándo canta cada cartón línea y bingo (índice de la bola), y quién gana
-  function bingoGame(ev) {
-    const order = drawOrder(ev); const pos = {}; order.forEach((n, i) => { pos[n] = i; });
-    const cards = bingoCards(ev).map((x) => { const c = cardNumbers(x.id); const rowsAt = c.rows.map((row) => Math.max(...row.map((n) => pos[n]))); return { x, line: Math.min(...rowsAt), bingo: Math.max(...rowsAt) }; });
-    if (!cards.length) return null;
-    const lineAt = Math.min(...cards.map((c) => c.line)); const bingoAt = Math.min(...cards.map((c) => c.bingo));
-    return { cards, lineAt, bingoAt, line: cards.filter((c) => c.line === lineAt).map((c) => c.x), bingo: cards.filter((c) => c.bingo === bingoAt).map((c) => c.x) };
-  }
-  function bingoEnd(ev) { const g = bingoGame(ev); return g ? ev.at + (g.bingoAt + 1) * ballMs() + 8000 : ev.at; }
+  // Cada uno marca su cartón a mano y canta él mismo. Al cantar se guarda una entrada `bcall`:
+  // { card, what: line|bingo, row, ball: bolas que habían salido, bad: números que no habían salido (si cantó mal) }.
+  // Gana el primero que canta bien; si varios cantan con la misma bola, se reparten el premio.
+  const SING_LOCK = 3; // bolas sin poder cantar después de cantar mal
   const ballsOut = (ev, now = Date.now()) => Math.max(0, Math.min(90, Math.floor((now - ev.at) / ballMs())));
-  async function runBingo(ev) {
-    const s = set(); const g = bingoGame(ev);
-    if (!g) return Store.update('events', ev.id, { status: 'done', result: { at: ev.at, note: 'Nadie compró cartones' } });
-    const pot = bingoPot(ev); const linePot = Math.floor(pot * (Number(s.bingoLinePct) || 30) / 100); const bingoPotV = pot - linePot;
-    const payouts = {};
-    const share = (list, amount) => { const each = Math.floor(amount / list.length); list.forEach((x) => { payouts[x.player] = (payouts[x.player] || 0) + each; }); };
-    share(g.line, linePot); share(g.bingo, bingoPotV);
-    const bonus = Number(s.bingoBankBonus) || 0;
-    // Los cartones ya se cobraron al comprarlos; aquí solo se paga el premio (el extra de la Banca va incluido)
-    await Store.put('txs', { id: 'ev_' + ev.id, type: 'payout', kind: 'bingo', ts: bingoEnd(ev), eventId: ev.id, pot, bonus, payouts });
-    const uniq = (l) => [...new Set(l.map((x) => x.player))];
-    await Store.update('events', ev.id, { status: 'done', result: { at: bingoEnd(ev), pot, line: uniq(g.line), bingo: uniq(g.bingo), lineBall: g.lineAt + 1, bingoBall: g.bingoAt + 1, linePrize: linePot, bingoPrize: bingoPotV } });
+  const notOut = (ev, nums, ball) => { const out = new Set(drawOrder(ev).slice(0, ball)); return nums.filter((n) => !out.has(n)); };
+  const callNums = (x) => { const c = cardNumbers(x.card); return x.what === 'bingo' ? c.rows.flat() : c.rows[x.row] || []; };
+  const bingoCalls = (ev) => entriesOf(ev, 'bcall').filter((x) => x.at === ev.at);
+  function bingoWins(ev, calls = bingoCalls(ev)) {
+    const cards = bingoCards(ev);
+    // No se fía de lo que diga cada móvil: se vuelve a comprobar el cartón contra las bolas
+    const good = calls.filter((x) => !x.bad && cards.some((c) => c.id === x.card && c.player === x.player) && callNums(x).length && !notOut(ev, callNums(x), x.ball).length);
+    const first = (what, max) => {
+      const l = good.filter((x) => x.what === what && x.ball <= max); if (!l.length) return null;
+      const ball = Math.min(...l.map((x) => x.ball)); const who = l.filter((x) => x.ball === ball);
+      return { ball, who, ts: Math.min(...who.map((x) => x.ts)) };
+    };
+    const bingo = first('bingo', 90);
+    return { bingo, line: first('line', bingo ? bingo.ball : 90) };
   }
+  // Acaba 8 s después del bingo (por si alguien más lo canta con la misma bola) o, si nadie lo canta, 1 min después de la última bola
+  function bingoEnd(ev, wins = bingoWins(ev)) {
+    if (!bingoCards(ev).length) return ev.at;
+    return wins.bingo ? wins.bingo.ts + 8000 : ev.at + 90 * ballMs() + MIN;
+  }
+  // Escribe de una vez a partir de lo que hay guardado en el servidor: el resultado sale una sola vez aunque lo
+  // calculen varios móviles. Sin cobertura no escribe nada (ya lo hará otro).
+  async function bingoWrite(ev, fn) {
+    if (Store.mode !== 'firebase') {
+      const w = fn(ev, bingoCalls(ev)); return w && Store.putMany({ events: [Object.assign({}, ev, w.patch)], txs: w.tx ? [w.tx] : [] });
+    }
+    const db = firebase.firestore(); const g = db.collection('games').doc(window.MN_CONFIG.gameId); const ref = g.collection('events').doc(ev.id);
+    const ids = bingoCards(ev).flatMap((x) => [`bcall_${x.id}_line`, `bcall_${x.id}_bingo`]);
+    return db.runTransaction(async (t) => {
+      const [e, ...cs] = await Promise.all([ref, ...ids.map((id) => g.collection('entries').doc(id))].map((r) => t.get(r)));
+      const w = e.exists && fn(Object.assign({}, e.data(), { id: ev.id }), cs.filter((d) => d.exists).map((d) => d.data()).filter((x) => !x.withdrawn && x.at === ev.at)); if (!w) return;
+      t.update(ref, w.patch); if (w.tx) t.set(g.collection('txs').doc(w.tx.id), w.tx);
+    }).catch((e) => console.warn('bingo', e));
+  }
+  // Al poco de empezar pasa a `drawing`: así un móvil sin actualizar (que marcaba solo) no reparte el premio a su manera.
+  // Se espera un poco para que salga antes el aviso de inicio, que solo mira los `scheduled`.
+  const lockBingo = (ev) => bingoWrite(ev, (e) => (e.status === 'scheduled' ? { patch: { status: 'drawing' } } : null));
+  const runBingo = (ev) => bingoWrite(ev, (e, calls) => {
+    if (!isOpen(e) || e.at !== ev.at) return null;
+    if (!bingoCards(ev).length) return { patch: { status: 'done', result: { at: ev.at, note: 'Nadie compró cartones' } } };
+    const s = set(); const w = bingoWins(ev, calls); const at = bingoEnd(ev, w); if (Date.now() < at) return null;
+    // Línea sin cantar: todo para el bingo. Bingo sin cantar: se lo queda la Banca.
+    const pot = bingoPot(ev); const linePrize = w.line ? Math.floor(pot * (Number(s.bingoLinePct) || 30) / 100) : 0; const bingoPrize = w.bingo ? pot - linePrize : 0;
+    const payouts = {};
+    const share = (x, amount) => x && x.who.forEach((c) => { payouts[c.player] = (payouts[c.player] || 0) + Math.floor(amount / x.who.length); });
+    share(w.line, linePrize); share(w.bingo, bingoPrize);
+    const uniq = (x) => (x ? [...new Set(x.who.map((c) => c.player))] : []);
+    return {
+      patch: { status: 'done', result: { at, pot, line: uniq(w.line), bingo: w.bingo ? uniq(w.bingo) : null, lineBall: w.line ? w.line.ball : 0, bingoBall: w.bingo ? w.bingo.ball : 0, linePrize, bingoPrize, note: w.bingo ? null : 'Nadie cantó bingo' } },
+      // Los cartones ya se cobraron al comprarlos; aquí solo se paga el premio (el extra de la Banca va incluido)
+      tx: w.line || w.bingo ? { id: 'ev_' + ev.id, type: 'payout', kind: 'bingo', ts: at, eventId: ev.id, pot, bonus: Number(s.bingoBankBonus) || 0, payouts } : null,
+    };
+  });
+  // Lo que lleva marcado cada cartón se guarda en el móvil (por si se cierra la app)
+  const marks = {};
+  function marksOf(id) {
+    if (!marks[id]) { let l = []; try { l = JSON.parse(localStorage.getItem('mn_bg_' + id)) || []; } catch (e) { /* nada */ } marks[id] = new Set(l); }
+    return marks[id];
+  }
+  const saveMarks = (id) => { try { localStorage.setItem('mn_bg_' + id, JSON.stringify([...marks[id]])); } catch (e) { /* nada */ } };
 
-  // Pantalla en directo: bombo girando, la bola cae al centro y los cartones se marcan solos.
+  // Pantalla en directo: bombo girando, la bola cae al centro y cada uno marca su cartón tocándolo.
   // Se pinta una vez y luego solo se actualiza lo que cambia (para que las animaciones no se corten).
   let bingoTimer = null;
   function drumSvg() {
@@ -664,16 +708,18 @@
   function watchBingo(ev) {
     const box = MN.$('#bingo'); if (!box) return;
     box.hidden = false; document.body.classList.add('no-scroll');
-    const mine = MN.me(); let shownLine = false; let shownBingo = false; let lastCur = null; let first = true;
-    let landN = null; let landAt = 0; // la bola que está cayendo no se marca hasta que llega
+    const mine = MN.me(); let shownLine = false; let shownBingo = false; let lastCur = null; let first = true; const seenBad = new Set();
+    let landN = null; let landAt = 0; // la bola que está cayendo no sale en la lista hasta que llega
     const e0 = events().find((x) => x.id === ev.id) || ev;
     const myCards = mine ? bingoCards(e0).filter((x) => x.player === mine.id) : [];
-    const card = (x, i) => { const c = cardNumbers(x.id); return `<div class="bg-card" data-i="${i}"><div class="bg-tag"></div>${c.grid.map((row) => `<div class="bg-row">${Array.from({ length: 9 }, (_, k) => row[k] ? `<span data-n="${row[k]}">${row[k]}</span>` : '<span class="blank"></span>').join('')}</div>`).join('')}</div>`; };
+    const card = (x) => { const c = cardNumbers(x.id); return `<div class="bg-card" data-card="${MN.esc(x.id)}"><div class="bg-tag"></div>${c.grid.map((row) => `<div class="bg-row">${Array.from({ length: 9 }, (_, k) => row[k] ? `<span data-n="${row[k]}">${row[k]}</span>` : '<span class="blank"></span>').join('')}</div>`).join('')}<div class="bg-sing"></div></div>`; };
     box.innerHTML = `<div class="bg-inner"><div class="rl-top"><div class="ag-title">🎱 Bingo</div><button type="button" class="tv-exit" data-bingo="close">✕</button></div>
       <div class="bg-stage">${drumSvg()}<div class="bg-fall" id="bg-fall"></div><div class="bg-ball" id="bg-ball">…</div></div>
       <div class="bg-count" id="bg-count"></div><div class="bg-last" id="bg-last"></div><div class="bg-calls" id="bg-calls"></div>
-      ${myCards.length ? `<div class="bg-cards">${myCards.map(card).join('')}</div>` : '<p class="hint center">No tienes cartones: estás mirando 👀</p>'}</div>`;
+      ${myCards.length ? `<div class="bg-cards">${myCards.map(card).join('')}</div><p class="hint center">👆 Toca los números que vayan saliendo. Si cantas mal, ${SING_LOCK} bolas sin poder cantar.</p>` : '<p class="hint center">No tienes cartón: estás mirando 👀</p>'}
+      <details class="bg-all"><summary>🔢 Todas las bolas que han salido</summary><div class="bg-nums">${Array.from({ length: 90 }, (_, i) => `<span data-b="${i + 1}">${i + 1}</span>`).join('')}</div></details></div>`;
     const $ = (s) => box.querySelector(s);
+    const evNow = () => events().find((x) => x.id === ev.id) || ev;
     const show = (n, animate) => {
       const ball = $('#bg-ball'); const fall = $('#bg-fall');
       if (!animate) { ball.textContent = n; return; }
@@ -683,64 +729,93 @@
       fall.classList.remove('go'); void fall.offsetWidth; fall.classList.add('go');
       setTimeout(() => {
         ball.classList.remove('empty'); ball.textContent = n; void ball.offsetWidth; ball.classList.add('pop');
-        paintCards();
         if (MN.fx) MN.fx.play('tick');
-        box.querySelectorAll(`.bg-row span[data-n="${n}"]`).forEach((s) => s.classList.add('hit'));
       }, 1100);
     };
+    let state = { out: 0, wins: {}, mine: [], started: false, over: false };
     const paint = () => {
-      const e = events().find((x) => x.id === ev.id) || ev;
-      const g = bingoGame(e); const order = drawOrder(e); const out = Math.min(ballsOut(e), g ? g.bingoAt + 1 : 90);
+      const e = evNow(); const order = drawOrder(e); const calls = bingoCalls(e); const wins = bingoWins(e, calls);
+      // Con el bingo cantado ya no salen más bolas
+      const out = wins.bingo ? Math.min(ballsOut(e), Math.max(wins.bingo.ball, state.out)) : ballsOut(e);
       const cur = out ? order[out - 1] : null; const started = Date.now() >= e.at;
-      $('#bg-count').innerHTML = started ? `Bola ${out} de 90` : `Empieza en <b>${countdown(e.at - Date.now())}</b>`;
+      state = { out, wins, mine: calls.filter((x) => mine && x.player === mine.id), started, over: phase(e) !== 'drawing' };
+      $('#bg-count').innerHTML = !started ? `Empieza en <b>${countdown(e.at - Date.now())}</b>` : out >= 90 && !wins.bingo && !state.over ? 'Han salido todas: ¡a cantar!' : `Bola ${out} de 90`;
       $('#bg-last').innerHTML = order.slice(Math.max(0, out - 8), Math.max(0, out - 1)).reverse().map((n) => `<span>${n}</span>`).join('');
-      // Marca en los cartones las bolas ya cantadas (la nueva se marca al caer)
-      const falling = (cur && cur !== lastCur && !first) || (cur === landN && Date.now() < landAt);
-      const drawn = new Set(order.slice(0, out - (falling ? 1 : 0)));
-      box.querySelectorAll('.bg-row span[data-n]').forEach((s) => s.classList.toggle('hit', drawn.has(Number(s.dataset.n))));
-      state = { lineDone: !!(g && out > g.lineAt), over: !!(g && out > g.bingoAt), started };
-      paintCards();
       if (cur && cur !== lastCur) { show(cur, !first); lastCur = cur; }
-      first = false;
+      const drawn = new Set(order.slice(0, out - (cur === landN && Date.now() < landAt ? 1 : 0)));
+      box.querySelectorAll('.bg-nums span').forEach((sp) => sp.classList.toggle('on', drawn.has(Number(sp.dataset.b))));
+      paintCards();
       // La línea se anuncia en grande 5 segundos; después queda como un texto pequeño y quieto
-      const lineWho = g ? [...new Set(g.line.map((x) => x.player))].map(MN.who).join(', ') : '';
-      const lineAge = g ? Date.now() - (e.at + (g.lineAt + 1) * ballMs() + 1100) : 0;
-      const calls = (g && out > g.lineAt ? (lineAge < 5000 ? `<div class="bg-call">📣 LÍNEA: ${lineWho}</div>` : `<div class="bg-call-small">📣 Línea: ${lineWho}</div>`) : '')
-        + (g && out > g.bingoAt ? `<div class="bg-call big">🎉 ¡BINGO!: ${[...new Set(g.bingo.map((x) => x.player))].map(MN.who).join(', ')}</div>` : '');
-      if ($('#bg-calls').dataset.v !== calls) { $('#bg-calls').innerHTML = calls; $('#bg-calls').dataset.v = calls; }
-      if (g && out > g.lineAt && !shownLine) { shownLine = true; if (MN.fx) { MN.fx.play('event'); MN.fx.confetti({ count: 80 }); } }
-      if (g && out > g.bingoAt && !shownBingo) { shownBingo = true; if (MN.fx) { MN.fx.play('win'); MN.fx.confetti({ count: 240 }); } }
-      box.querySelector('.bg-cage').classList.toggle('fast', started && !(g && out > g.bingoAt));
+      const names = (x) => [...new Set(x.who.map((c) => c.player))].map(MN.who).join(', ');
+      const bad = calls.filter((x) => x.bad && Date.now() - x.ts < 6000).pop();
+      const html = (wins.line ? (Date.now() - wins.line.ts < 5000 ? `<div class="bg-call">📣 LÍNEA: ${names(wins.line)}</div>` : `<div class="bg-call-small">📣 Línea: ${names(wins.line)}</div>`) : '')
+        + (bad ? `<div class="bg-call bad">❌ ${MN.who(bad.player)} ha cantado ${bad.what === 'bingo' ? 'bingo' : 'línea'}… ¡y no es correcto!</div>` : '')
+        + (wins.bingo ? `<div class="bg-call big">🎉 ¡BINGO!: ${names(wins.bingo)}</div>` : '');
+      if ($('#bg-calls').dataset.v !== html) { $('#bg-calls').innerHTML = html; $('#bg-calls').dataset.v = html; }
+      if (wins.line && !shownLine) { shownLine = true; if (MN.fx) { MN.fx.play('event'); MN.fx.confetti({ count: 80 }); } }
+      if (wins.bingo && !shownBingo) { shownBingo = true; if (MN.fx) { MN.fx.play('win'); MN.fx.confetti({ count: 240 }); } }
+      if (bad && !seenBad.has(bad.id)) { seenBad.add(bad.id); if (MN.fx) MN.fx.play('trombone'); }
+      box.querySelector('.bg-cage').classList.toggle('fast', started && !wins.bingo);
+      first = false;
     };
-    // 🔥 Cartones ordenados por lo cerca que están del premio; a dos brillan y a una tiemblan
-    let state = { lineDone: false, over: false, started: false };
+    // Lo que falta en cada cartón según lo que has marcado (la app no avisa si se te pasa un número) y el botón de cantar
     function paintCards() {
-      const wrap = $('.bg-cards'); if (!wrap) return;
-      const { lineDone, over, started } = state;
-      const cards = [...wrap.children];
-      const before = new Map(cards.map((el) => [el, el.offsetTop]));
-      let tense = false;
-      cards.forEach((el) => {
+      const { out, wins, started, over } = state; let tense = false;
+      // Mientras no salga otra bola, otro puede cantar lo mismo y se reparte
+      const lineOpen = !wins.line || wins.line.ball >= out; const bingoOpen = !wins.bingo || wins.bingo.ball >= out;
+      const lastBad = Math.max(...state.mine.filter((x) => x.bad).map((x) => x.ball), -99); const lock = out >= 90 ? 0 : lastBad + SING_LOCK - out;
+      box.querySelectorAll('.bg-card').forEach((el) => {
+        const id = el.dataset.card; const m = marksOf(id); const sung = (what) => state.mine.some((x) => !x.bad && x.card === id && x.what === what);
         const rows = [...el.querySelectorAll('.bg-row')].map((r) => [...r.querySelectorAll('span[data-n]')]);
+        rows.flat().forEach((sp) => sp.classList.toggle('hit', m.has(Number(sp.dataset.n))));
         const rowLeft = rows.map((r) => r.filter((sp) => !sp.classList.contains('hit')).length);
         const lineLeft = Math.min(...rowLeft); const allLeft = rowLeft.reduce((a, v) => a + v, 0);
-        const left = !started || over ? null : lineDone ? allLeft : lineLeft;
-        const hot1 = left === 1; const hot2 = left === 2 || (lineDone && left === 3);
+        const canLine = lineOpen && !wins.bingo && !sung('line');
+        const left = !started || over ? null : canLine && allLeft ? lineLeft : allLeft;
+        const forLine = canLine && !!allLeft;
+        const hot1 = left === 1; const hot2 = left === 2 || (!forLine && left === 3);
         tense = tense || hot1;
-        el.style.order = String((left == null ? 0 : left) * 10 + Number(el.dataset.i));
         el.classList.toggle('hot1', hot1); el.classList.toggle('hot2', hot2 && !hot1);
         // Las casillas que te faltan, parpadeando, cuando estás cerca
-        rows.forEach((r, k) => r.forEach((sp) => sp.classList.toggle('want', !!left && (hot1 || hot2) && !sp.classList.contains('hit') && (lineDone || rowLeft[k] === left))));
-        const what = lineDone ? 'bingo' : 'línea';
-        el.querySelector('.bg-tag').innerHTML = left == null ? '' : left === 0 ? `✅ ¡${what.toUpperCase()}!` : hot1 ? `🔥 ¡A UNA PARA ${what.toUpperCase()}!` : `Te faltan <b>${left}</b> para ${what}`;
-        const prev = el.dataset.left == null ? null : Number(el.dataset.left);
+        rows.forEach((r, k) => r.forEach((sp) => sp.classList.toggle('want', !!left && (hot1 || hot2) && !sp.classList.contains('hit') && (!forLine || rowLeft[k] === left))));
+        const what = forLine ? 'línea' : 'bingo';
+        el.querySelector('.bg-tag').innerHTML = left == null || !left ? '' : hot1 ? `🔥 ¡A UNA PARA ${what.toUpperCase()}!` : `Te faltan <b>${left}</b> para ${what}`;
+        const prev = el.dataset.left ? Number(el.dataset.left) : null;
         if (hot1 && prev !== null && prev > 1 && MN.fx) MN.fx.play('swell');
         el.dataset.left = left == null ? '' : left;
+        const sing = left !== 0 ? null : forLine ? 'line' : bingoOpen && !sung('bingo') ? 'bingo' : null;
+        const html = !sing ? '' : lock > 0 ? `<div class="bg-lock">⛔ Has cantado mal: espera ${lock} ${lock === 1 ? 'bola' : 'bolas'}</div>`
+          : `<button type="button" class="btn primary" data-sing="${sing}">${sing === 'line' ? '📣 ¡CANTAR LÍNEA!' : '🎉 ¡CANTAR BINGO!'}</button>`;
+        const sb = el.querySelector('.bg-sing'); if (sb.dataset.v !== html) { sb.innerHTML = html; sb.dataset.v = html; }
       });
       box.classList.toggle('tense', tense);
-      // El reordenado se anima (FLIP) en vez de saltar
-      cards.forEach((el) => { const dy = before.get(el) - el.offsetTop; if (dy && el.animate) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
     }
+    // Cantar: se comprueba lo marcado contra las bolas que han salido
+    function sing(id, what) {
+      paint(); const e = evNow(); const { out: ball, over } = state; if (over || !box.querySelector(`[data-card="${id}"] [data-sing="${what}"]`)) return;
+      const c = cardNumbers(id); const m = marksOf(id);
+      const tries = (what === 'bingo' ? [[null, c.rows.flat()]] : c.rows.map((r, k) => [k, r]).filter(([, r]) => r.every((n) => m.has(n)))).map(([row, nums]) => ({ row, miss: notOut(e, nums, ball) }));
+      const ok = tries.find((t) => !t.miss.length); const x = { eventId: e.id, at: e.at, kind: 'bcall', player: mine.id, card: id, what, ball, ts: Date.now() };
+      if (ok) {
+        MN.act(() => Store.put('entries', Object.assign(x, { id: `bcall_${id}_${what}`, row: ok.row })));
+        MN.toast(what === 'bingo' ? '✅ ¡Bingo correcto!' : '✅ ¡Línea correcta!', 'ok');
+      } else {
+        // Se quitan las marcas de los números que no han salido
+        const miss = [...new Set(tries.flatMap((t) => t.miss))].sort((a, b) => a - b); miss.forEach((n) => m.delete(n)); saveMarks(id);
+        MN.act(() => Store.put('entries', Object.assign(x, { id: Store.uid(), bad: miss })));
+        MN.toast(`❌ No es ${what === 'bingo' ? 'bingo' : 'línea'}: ${miss.length > 1 ? `los números ${miss.join(', ')} no han` : `el ${miss[0]} no ha`} salido. Te quedas ${SING_LOCK} bolas sin cantar.`, 'bad');
+      }
+      paint();
+    }
+    box.onclick = (e) => {
+      const el = e.target.closest('.bg-card'); if (!el) return;
+      const b = e.target.closest('[data-sing]'); if (b) return sing(el.dataset.card, b.dataset.sing);
+      const sp = e.target.closest('span[data-n]'); if (!sp || !state.started || state.over) return;
+      const m = marksOf(el.dataset.card); const n = Number(sp.dataset.n);
+      if (m.has(n)) m.delete(n); else m.add(n);
+      saveMarks(el.dataset.card); if (MN.fx) MN.fx.play('tick');
+      paintCards();
+    };
     clearInterval(bingoTimer); paint(); bingoTimer = setInterval(paint, 400);
   }
   function closeBingo() { clearInterval(bingoTimer); const box = MN.$('#bingo'); if (box) { box.hidden = true; box.innerHTML = ''; } document.body.classList.remove('no-scroll'); }
@@ -962,13 +1037,13 @@
       if (b.dataset.evact === 'play') openStopwatch(ev);
       if (b.dataset.evact === 'bcard') {
         if (phase(ev) !== 'selling') return;
-        if (bingoCards(ev).filter((x) => x.player === mine.id).length >= (Number(s.bingoMaxCards) || 4)) return MN.toast('Ya tienes el máximo de cartones', 'bad');
-        if ((MN.balances()[mine.id] || 0) < s.bingoPrice) return MN.needChips(Number(s.bingoPrice), 'Cada cartón');
-        const id = Store.uid();
+        if (bingoCards(ev).filter((x) => x.player === mine.id).length >= (Number(s.bingoMaxCards) || 1)) return MN.toast('Solo se puede comprar un cartón', 'bad');
+        if ((MN.balances()[mine.id] || 0) < s.bingoPrice) return MN.needChips(Number(s.bingoPrice), 'El cartón');
+        const id = `bc_${ev.id}_${ev.at}_${mine.id}`; // fijo: aunque toques dos veces, solo hay uno
         await MN.act(() => Store.putMany({
           entries: [{ id, eventId: ev.id, kind: 'bcard', player: mine.id, ts: now }],
           txs: [{ id: 'bcardtx_' + id, type: 'charge', kind: 'bcard', ts: now, player: mine.id, amount: s.bingoPrice, eventId: ev.id }],
-        }), '🎱 Cartón comprado. ¡Suerte!');
+        }), '🎱 Cartón comprado. Cuando empiece, márcalo tú y canta');
       }
       if (b.dataset.evact === 'bwatch') watchBingo(ev);
       if (b.dataset.evact === 'dlplay') return playDilemma(ev);
@@ -1005,7 +1080,7 @@
       if (a.dataset.evadmin === 'move') {
         const local = new Date(ev.at - new Date().getTimezoneOffset() * MIN).toISOString().slice(0, 16);
         const res = await MN.modal(`<h3>Cambiar hora</h3><label>${TYPES[ev.type].icon} ${TYPES[ev.type].name}<input type="datetime-local" name="at" value="${local}"></label>`, 'Guardar');
-        if (res && res.at) MN.act(() => Store.update('events', ev.id, { at: new Date(res.at).getTime() }), 'Hora cambiada');
+        if (res && res.at) MN.act(() => Store.update('events', ev.id, { at: new Date(res.at).getTime(), status: 'scheduled' }), 'Hora cambiada');
       }
     }
   }

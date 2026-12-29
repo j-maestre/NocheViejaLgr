@@ -1506,6 +1506,15 @@ body.hud-float .seg-3, body.hud-float .seg-4 { top: calc(env(safe-area-inset-top
 .bg-row span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; font-weight: 800; font-size: 13px; color: #3a1a00; background: #fff; border: 1px solid #e6d7b0; transition: .3s; }
 .bg-row span.blank { background: #e9dcc0; border-color: transparent; }
 .bg-row span.hit { background: #c0182f; color: #fff; transform: scale(.92); border-radius: 50%; }
+/* Se marca tocando, y se canta con el botón */
+.bg-row span[data-n] { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.bg-sing .btn { width: 100%; margin-top: 6px; font-size: 19px; animation: bgPulse .8s ease-in-out infinite; }
+.bg-lock { margin-top: 6px; padding: 8px; border-radius: 10px; text-align: center; font-size: 14px; font-weight: 800; color: #fff; background: #8a1020; }
+.bg-call.bad { background: rgba(255, 77, 109, .18); border-color: #ff4d6d; }
+.bg-all { width: 100%; } .bg-all summary { cursor: pointer; text-align: center; padding: 8px; font-size: 14px; color: var(--muted); }
+.bg-nums { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.bg-nums span { padding: 5px 0; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #ffffff55; background: #ffffff0d; }
+.bg-nums span.on { color: #1a1205; background: #f5c542; }
 /* 🔥 Cerca del premio */
 .bg-card { position: relative; transition: box-shadow .3s; }
 .bg-tag { text-align: center; font-size: 12px; font-weight: 700; color: #6b4a10; padding: 1px 0 4px; }

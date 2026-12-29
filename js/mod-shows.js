@@ -530,14 +530,14 @@
   // ---------------------------------------------------------- 🎱 bingo (resumen para quien no lo vio en directo)
   async function bingoShow(box, ev) {
     const r = ev.result || {};
-    if (!r.bingo) return;
+    const line = r.line || []; if (!r.bingo && !line.length) return;
     const mine = MN.me(); const names = (l) => l.map((id) => MN.esc(name(id))).join(', ');
     box.innerHTML = `<div class="show-inner"><div class="show-title">🎱 BINGO</div>
-      <div class="bg-call" id="bs-line" style="opacity:0">📣 LÍNEA en la bola ${r.lineBall}: ${names(r.line)} <b>+${Math.floor(r.linePrize / r.line.length)}</b></div>
-      <div class="bg-call big" id="bs-bingo" style="opacity:0">🎉 ¡BINGO! en la bola ${r.bingoBall}: ${names(r.bingo)} <b>+${Math.floor(r.bingoPrize / r.bingo.length)}</b></div>
-      ${mine && (r.line.includes(mine.id) || r.bingo.includes(mine.id)) ? '<div class="pv-who">🏆 ¡Has cantado!</div>' : ''}${closeBtn}</div>`;
+      <div class="bg-call" id="bs-line" style="opacity:0">${line.length ? `📣 LÍNEA en la bola ${r.lineBall}: ${names(line)} <b>+${Math.floor(r.linePrize / line.length)}</b>` : '📣 Nadie cantó línea'}</div>
+      <div class="bg-call big" id="bs-bingo" style="opacity:0">${r.bingo ? `🎉 ¡BINGO! en la bola ${r.bingoBall}: ${names(r.bingo)} <b>+${Math.floor(r.bingoPrize / r.bingo.length)}</b>` : '😶 Nadie cantó bingo: se lo queda la Banca'}</div>
+      ${mine && (line.includes(mine.id) || (r.bingo || []).includes(mine.id)) ? '<div class="pv-who">🏆 ¡Has cantado!</div>' : ''}${closeBtn}</div>`;
     sfx('drum'); await sleep(1000); MN.$('#bs-line').style.opacity = 1; sfx('event'); await sleep(1500);
-    sfx('drum'); await sleep(900); MN.$('#bs-bingo').style.opacity = 1; sfx('win'); boom({ count: 200 });
+    sfx('drum'); await sleep(900); MN.$('#bs-bingo').style.opacity = 1; if (!r.bingo) return sfx('trombone'); sfx('win'); boom({ count: 200 });
   }
 
   // ---------------------------------------------------------- ⏱️ cronómetro
