@@ -305,6 +305,7 @@
         <div class="ev-desc">${MN.esc(T.desc(set()))}</div>
         <div class="ev-status">${statusLine(ev)}</div>
         ${actionsHtml(ev)}
+        ${MN.isAdmin() ? `<div class="admin-actions">🏦 <button type="button" class="mini" data-evadmin="edit" data-id="${MN.esc(ev.id)}">✏️ Editar</button></div>` : ''}
       </div></div>`;
   }
 
@@ -322,7 +323,7 @@
             ${ph !== 'cancelled' && ph !== 'done' ? actionsHtml(ev) : ''}
             ${ph === 'done' && MN.shows && ev.type !== 'happyhour' && ev.result && (ev.result.winner || ev.result.from) ? `<button type="button" class="mini" data-replay="${MN.esc(ev.id)}">▶ Ver ${ev.type === 'lottery' ? 'el sorteo' : 'la animación'}</button>` : ''}
             ${admin && isOpen(ev) ? `<div class="admin-actions">🏦
-              <button type="button" class="mini" data-evadmin="move" data-id="${MN.esc(ev.id)}">Cambiar hora</button>
+              <button type="button" class="mini" data-evadmin="edit" data-id="${MN.esc(ev.id)}">✏️ Editar</button>
               <button type="button" class="mini danger" data-evadmin="cancel" data-id="${MN.esc(ev.id)}">Cancelar</button></div>` : ''}
           </div></li>`;
     };
@@ -1007,6 +1008,49 @@
     MN.$('#sw-close').onclick = () => { clearInterval(timer); box.hidden = true; document.body.classList.remove('no-scroll'); };
   }
 
+  // ---------------------------------------------------------- ✏️ editar un evento programado (Banca)
+  // Ajustes de cada tipo: [ajuste, texto, mínimo, máximo, paso]. Son de la partida: valen para todos los eventos de ese tipo.
+  const EDIT = {
+    communist: [['communistPct', '% que se quita al primero', 1, 100], ['communistLast', 'Entre cuántos últimos se reparte', 1, 30], ['communistMaskMinutes', 'Ranking oculto antes (min)', 0, 240]],
+    happyhour: [['happyMinutes', 'Duración (min)', 1, 600], ['happyMultiplier', 'Los duelos pagan x', 2, 10]],
+    lottery: [['lotteryPrice', 'Precio del boleto', 1, 500], ['lotteryBankBonus', 'Extra de la Banca', 0, 1000]],
+    stopwatch: [['stopwatchFee', 'Entrada (fichas)', 0, 500], ['stopwatchSignupMinutes', 'Inscripción antes (min)', 1, 240], ['stopwatchPlayMinutes', 'Tiempo para jugar (min)', 1, 240]],
+    plebiscite: [['plebisciteVoteMinutes', 'Votación (min)', 1, 240], ['plebiscitePrice', 'Precio del voto extra', 1, 500], ['plebisciteTribute', 'Tributo por jugador', 1, 500]],
+    king: [['kingMinutes', 'Duración (min)', 1, 600], ['kingEveryMinutes', 'Cobra cada (min)', 1, 240], ['kingTribute', 'Fichas por jugador', 1, 500]],
+    dilemma: [['dilemmaMinutes', 'Tiempo para elegir (min)', 1, 240], ['dilemmaCoop', 'Cooperan los dos: +', 0, 500], ['dilemmaTemptation', 'El traidor gana', 0, 500], ['dilemmaSucker', 'El traicionado pierde', 0, 500], ['dilemmaPunish', 'Traicionan los dos: −', 0, 500]],
+    bingo: [['bingoPrice', 'Precio del cartón', 1, 500], ['bingoBallSeconds', 'Segundos por bola', 2, 30, 0.5], ['bingoLinePct', '% del bote para la línea', 1, 99], ['bingoBankBonus', 'Extra de la Banca', 0, 1000]],
+  };
+  // Con ventas o apuntados el precio no se toca (el bote se calcula con él)
+  const SOLD = { lottery: ['ticket', 'lotteryPrice'], bingo: ['bcard', 'bingoPrice'], stopwatch: ['signup', 'stopwatchFee'] };
+  // Valores antiguos que la app corrige sola al cargar (js/store.js): no se dejan poner
+  const RESERVED = { bingoBallSeconds: [6], communistMaskMinutes: [3, 60], plebisciteTribute: [2] };
+  async function editEvent(ev) {
+    const s = set(); const T = TYPES[ev.type]; const same = events().filter((e) => e.type === ev.type && isOpen(e));
+    const running = (e) => isLive(e) && phase(e) !== 'signup';
+    const [kind, price] = SOLD[ev.type] || []; const sold = !!kind && same.some((e) => entriesOf(e, kind).length);
+    const fields = same.some(running) ? [] : EDIT[ev.type].filter(([k]) => !(sold && k === price));
+    const local = (ts) => new Date(ts - new Date(ts).getTimezoneOffset() * MIN).toISOString().slice(0, 16);
+    const at0 = local(ev.at); const inMin = (ts) => { const m = Math.round((ts - Date.now()) / MIN); return m > 0 && m <= 720 ? m : ''; };
+    const wait = MN.modal(`<h3>✏️ ${T.icon} ${T.name}</h3>
+      <div class="ev-edit"><label class="wide">Empieza el<input type="datetime-local" name="at" value="${at0}" required></label>
+      <label class="wide">…o dentro de (minutos)<input type="number" name="mins" inputmode="numeric" min="1" max="10000" value="${inMin(ev.at)}" placeholder="Ej.: 15"></label>
+      ${fields.map(([k, label, min, max, step]) => `<label>${label}<input type="number" name="${k}" inputmode="decimal" min="${min}" max="${max}" step="${step || 1}" value="${s[k] != null ? s[k] : Store.DEFAULTS[k]}" required></label>`).join('')}</div>
+      <p class="hint center">${!fields.length ? 'Ya hay uno en marcha: solo se puede cambiar la hora.' : `Los ajustes valen para todos los eventos de este tipo.${sold ? ' El precio ya no se puede cambiar: hay gente que ya ha pagado o se ha apuntado.' : ''}`}</p>`, 'Guardar');
+    const el = (n) => MN.$(`#modal-body [name="${n}"]`); let byMins = false;
+    const past = () => el('at').setCustomValidity(!byMins && el('at').value !== at0 && new Date(el('at').value).getTime() <= Date.now() ? 'Esa hora ya ha pasado' : '');
+    el('at').addEventListener('input', () => { byMins = false; el('mins').value = inMin(new Date(el('at').value).getTime()); past(); });
+    el('mins').addEventListener('input', () => { byMins = Number(el('mins').value) > 0; el('at').value = byMins ? local(Date.now() + Number(el('mins').value) * MIN) : at0; past(); });
+    fields.filter(([k]) => RESERVED[k]).forEach(([k]) => el(k).addEventListener('input', (e) => e.target.setCustomValidity(RESERVED[k].includes(Number(e.target.value)) ? 'Ese valor justo no se puede usar: pon uno un poco distinto' : '')));
+    const res = await wait; if (!res) return;
+    const at = byMins ? Date.now() + Number(res.mins) * MIN : res.at !== at0 ? new Date(res.at).getTime() : ev.at;
+    const rules = Object.fromEntries(fields.map(([k]) => [k, Number(res[k])]).filter(([k, v]) => v !== Number(s[k] != null ? s[k] : Store.DEFAULTS[k])));
+    if (at === ev.at && !Object.keys(rules).length) return;
+    await MN.act(async () => {
+      if (Object.keys(rules).length) await Store.saveSettings(Object.assign({}, set(), rules));
+      if (at !== ev.at) await Store.update('events', ev.id, { at, status: 'scheduled' });
+    }, `✏️ ${T.name}: ${at !== ev.at ? `empieza ${fmtWhen(at)}` : 'ajustes guardados'}`);
+  }
+
   // ---------------------------------------------------------- clicks
   async function onClick(e) {
     const go = e.target.closest('[data-goto]');
@@ -1077,11 +1121,7 @@
           MN.act(() => Store.update('events', ev.id, { status: 'cancelled' }), 'Evento cancelado');
         }
       }
-      if (a.dataset.evadmin === 'move') {
-        const local = new Date(ev.at - new Date().getTimezoneOffset() * MIN).toISOString().slice(0, 16);
-        const res = await MN.modal(`<h3>Cambiar hora</h3><label>${TYPES[ev.type].icon} ${TYPES[ev.type].name}<input type="datetime-local" name="at" value="${local}"></label>`, 'Guardar');
-        if (res && res.at) MN.act(() => Store.update('events', ev.id, { at: new Date(res.at).getTime(), status: 'scheduled' }), 'Hora cambiada');
-      }
+      if (a.dataset.evadmin === 'edit') return editEvent(ev);
     }
   }
 
